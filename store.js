@@ -203,7 +203,8 @@ export class Google {
   // Adds whatever tabs are missing, laid out and formatted, in one atomic request; returns title -> sheetId.
   async ensureTabs(id) {
     const get = async () => Object.fromEntries((await this.call(`${this.sheets}/${id}?fields=sheets.properties(sheetId,title)`)).sheets.map(s => [s.properties.title, s.properties.sheetId]));
-    const have = await get(), requests = [], isNew = !NAMES.some(n => TABLES[n].tab in have);
+    // Drop-down lists point at other tabs, so they are added last, once every tab exists.
+    const have = await get(), requests = [], lists = [], isNew = !NAMES.some(n => TABLES[n].tab in have);
     if (isNew) requests.push({ updateSpreadsheetProperties: { properties: { locale: 'en_GB', title: 'Expense Diary' }, fields: 'locale,title' } });
     const color = h => ({ red: parseInt(h.slice(1, 3), 16) / 255, green: parseInt(h.slice(3, 5), 16) / 255, blue: parseInt(h.slice(5, 7), 16) / 255 });
     const head = v => ({ userEnteredValue: { stringValue: v }, userEnteredFormat: { backgroundColor: color('#1b5e55'), horizontalAlignment: 'CENTER', verticalAlignment: 'MIDDLE', textFormat: { bold: true, fontFamily: 'Arial', foregroundColor: color('#ffffff') } } });
@@ -222,12 +223,13 @@ export class Google {
       if (n === 'Entries') fmt('date', { type: 'DATE', pattern: 'ddd, d mmm yyyy' });
       if (n === 'Amounts') fmt('month', { type: 'DATE', pattern: 'mmmm yyyy' });
       // Typing in the sheet offers the lists from the other tabs.
-      const pick = (k, t) => requests.push({ setDataValidation: { range: range(k), rule: { condition: { type: 'ONE_OF_RANGE', values: [{ userEnteredValue: `='${t}'!A2:A` }] }, showCustomUi: true, strict: false } } });
+      const pick = (k, t) => lists.push({ setDataValidation: { range: range(k), rule: { condition: { type: 'ONE_OF_RANGE', values: [{ userEnteredValue: `='${t}'!A2:A` }] }, showCustomUi: true, strict: false } } });
       if (n === 'Entries') { pick('category', 'Categories'); pick('group', 'Groups'); pick('account', 'Accounts'); }
       if (n === 'Amounts') pick('account', 'Accounts');
     });
     const first = Object.entries(have).filter(([t]) => t !== 'Overview').map(([, i]) => i);
     if (isNew && first.length === 1 && !NAMES.some(n => TABLES[n].tab in have)) requests.push({ deleteSheet: { sheetId: first[0] } });
+    requests.push(...lists);
     if (!requests.length) return have;
     await this.call(`${this.sheets}/${id}:batchUpdate`, 'POST', { requests });
     return get();
