@@ -1,6 +1,6 @@
 // Network first so updates arrive at once; the cached copy is used offline.
-const C = 'daily-13';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'icons.js', 'art.js', 'report.js', 'config.js', 'manifest.webmanifest', 'icons/192.png', 'icons/512.png'];
+const C = 'daily-14';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'icons.js', 'art.js', 'report.js', 'help.js', 'config.js', 'manifest.webmanifest', 'icons/192.png', 'icons/512.png'];
 const full = p => new URL(p, self.location).href;
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('daily-') && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));

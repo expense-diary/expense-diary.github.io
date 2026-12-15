@@ -2,6 +2,7 @@ import { CONFIG } from './config.js';
 import { ICONS } from './icons.js';
 import { ART } from './art.js';
 import { pdf, xlsx } from './report.js';
+import { HELP } from './help.js';
 import { Store, Google, sync, queueAll, readBackup, restore, parseAmount, today, isoDate, shiftDay, shiftMonth, daysBetween, newest, total, same, uid, COLORS, P } from './store.js';
 
 const $ = s => document.querySelector(s), LS = localStorage;
@@ -105,7 +106,7 @@ function change(ops) {
 /* ---------- pieces ---------- */
 const PATHS = {
   home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 // Three looks for the same icons, chosen in Settings and kept on this device.
@@ -116,6 +117,7 @@ const glyph = (i, style = iconStyle()) => !Object.hasOwn(ICONS, i) || style === 
   : style === 'color' ? `<svg class="art" viewBox="0 0 32 32" aria-hidden="true">${ART[i]}</svg>` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[i][1]}"/></svg>`;
 const face = (i, color, style = iconStyle()) => `<span class="face ${style}" style="--c:${esc(color || '#566573')}">${glyph(i, style)}</span>`;
 const named = a => `<span class="named">${a.color || iconStyle() === 'color' ? face(a.icon, a.color || '#2a7f74') : glyph(a.icon)}${esc(a.name)}</span>`;
+const tip = k => `<button type="button" class="info" data-do="help" data-v="${k}" aria-label="About: ${esc(HELP[k][0])}" aria-expanded="false" title="What is this?">${icon('info')}</button>`;
 const dot = color => `<i class="dot" style="background:${esc(color)}"></i>`;
 const tag = name => name ? `<span class="tag" style="--c:${esc(store.group(name).color)}">${esc(name)}</span>` : '';
 const empty = t => `<p class="empty">${t}</p>`;
@@ -148,29 +150,29 @@ const views = {
   home() {
     const M = store.monthly(month), [mf, mt] = store.period('Monthly', month + '-01'), [wf, wt] = store.period('Weekly', now), all = store.range(mf, mt), spent = total(all), rows = newest(all);
     const fact = (k, v) => `<div><span>${k}</span><b>${fmt(v)}</b></div>`;
-    return [monthBar(), `<section class="hero"><span class="mute">Left in ${date(mf, { month: 'long' })}</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b>${M.amount ? '' : btn('Set amount', 'amount', `data-v="${esc(store.accounts[0].name)}"`, 'btn')}
+    return [monthBar(), `<section class="hero"><span class="mute">Left in ${date(mf, { month: 'long' })}${tip('left')}</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b>${M.amount ? '' : btn('Set amount', 'amount', `data-v="${esc(store.accounts[0].name)}"`, 'btn')}
 <div class="facts">${fact('Total amount', M.amount)}${isNow() ? fact('Spent today', store.spent(now, now)) + fact('This week', store.spent(wf, wt)) : ''}${fact(isNow() ? 'This month' : 'Spent', spent)}${isNow() ? '' : fact('Transactions', all.length)}</div></section>
-<section><div class="head"><div><h2>Accounts</h2><p class="mute">Each month has its own amount.</p></div>${btn(icon('plus') + 'Account', 'account', '', 'chip')}</div>
+<section><div class="head"><div><h2>Accounts${tip('accounts')}</h2><p class="mute">Each month has its own amount.</p></div>${btn(icon('plus') + 'Account', 'account', '', 'chip')}</div>
 <div class="tiles">${M.list.map(a => `<div class="tile"><button type="button" class="open" data-go="account/${esc(encodeURIComponent(a.name))}">${named(a)}<b class="${a.left < 0 ? 'over' : ''}">${minus(a.left)}</b><small>left of ${fmt(a.amount)}</small></button>${btn(icon('edit'), 'amount', `data-v="${esc(a.name)}" aria-label="Edit the amount in ${esc(a.name)} for ${mName(month)}" title="Edit amount"`, 'pen')}</div>`).join('')}</div></section>
-<section><div class="head"><h2>Where it was spent</h2>${btn(icon('plus') + 'Group', 'group', '', 'chip')}</div>
+<section><div class="head"><h2>Where it was spent${tip('groups')}</h2>${btn(icon('plus') + 'Group', 'group', '', 'chip')}</div>
 <div class="tiles">${store.groups.map(g => { const l = all.filter(r => r.group === g.name); return `<div class="tile" style="--c:${esc(g.color)}"><button type="button" class="open" data-go="group/${esc(encodeURIComponent(g.name))}"><span>${dot(g.color)}${esc(g.name)}</span><b>${fmt(total(l))}</b><small>${plural(l.length, 'transaction', 'transactions')}</small></button></div>`; }).join('')}</div></section>
-<div class="two"><section><div class="head"><h2>Recent expenses</h2>${rows.length ? btn('See all', 'seeall', '', 'chip') : ''}</div>${rows.length ? byDay(rows.slice(0, 8)) : empty(isNow() ? 'No expenses yet this month. Press + to add the first one.' : 'No expenses in this month.')}</section>
-<section><h2>Spending by category</h2>${all.length ? byCategory(all, 'showcat') : empty('Your categories appear here once you add an expense.')}</section></div>`];
+<div class="two"><section><div class="head"><h2>Recent expenses${tip('recent')}</h2>${rows.length ? btn('See all', 'seeall', '', 'chip') : ''}</div>${rows.length ? byDay(rows.slice(0, 8)) : empty(isNow() ? 'No expenses yet this month. Press + to add the first one.' : 'No expenses in this month.')}</section>
+<section><h2>Spending by category${tip('bycat')}</h2>${all.length ? byCategory(all, 'showcat') : empty('Your categories appear here once you add an expense.')}</section></div>`];
   },
   transactions() {
     const q = F.q.trim(), [from, to] = store.period('Monthly', month + '-01'), rows = store.search({ ...F, ...(!q && { from, to }) }), on = F.q || F.category || F.accounts.length || F.groups.length;
     const cats = [...new Set([...store.data.Categories.map(c => c.name), ...store.data.Entries.map(r => r.category)])].filter(Boolean);
-    return [q ? '<div class="month"><h1>All months</h1></div>' : monthBar(), `<div class="two side"><section class="filters">${ticks('accounts', 'Account', store.accounts, () => '')}${ticks('groups', 'Spent on', store.groups, g => g.color)}
+    return [q ? '<div class="month"><h1>All months</h1></div>' : monthBar(), `<div class="two side"><section class="filters"><h2>Filters${tip('filters')}</h2>${ticks('accounts', 'Account', store.accounts, () => '')}${ticks('groups', 'Spent on', store.groups, g => g.color)}
 <label class="find"><span class="sr">Search</span>${icon('search')}<input type="text" id="f-q" data-f="q" placeholder="Search all months" value="${esc(F.q)}"></label>
 <select data-f="category" id="f-cat" aria-label="Category"><option value="">All categories</option>${cats.map(n => `<option value="${esc(n)}" ${n === F.category ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></section>
-<section><div class="head"><div class="hero"><span class="mute">Spent</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${on ? btn('Clear filters', 'clear', '', 'chip') : ''}</div>${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section></div>`];
+<section><div class="head"><div class="hero"><span class="mute">Spent${tip('list')}</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${on ? btn('Clear filters', 'clear', '', 'chip') : ''}</div>${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section></div>`];
   },
   // One group or one account.
   detail() {
     const { k, v, span, cat } = detail, isG = k === 'group', x = isG ? store.group(v) : store.accounts.find(a => a.name === v) || { name: v, icon: 'cash' };
     const y = month.slice(0, 4), [from, to] = span === 'Month' ? store.period('Monthly', month + '-01') : span === 'Year' ? [y + '-01-01', y + '-12-31'] : ['', '9999'];
     const rows = store.search({ [k + 's']: [v], from, to }), shown = cat ? rows.filter(r => r.category === cat) : rows, when = span === 'Month' ? (isNow() ? 'this month' : 'in ' + mName(month)) : span === 'Year' ? 'in ' + y : 'in all months', M = !isG && span === 'Month' && store.monthly(month).list.find(a => a.name === v);
-    return [`<div class="month">${btn(icon('back'), 'back', 'aria-label="Back"', 'ib')}<h1>${isG ? dot(x.color) + esc(v) : named(x)}</h1>${btn(icon('edit'), k, `data-v="${esc(v)}" aria-label="Edit name and ${isG ? 'colour' : 'icon'}" title="Edit"`, 'ib')}</div>`,
+    return [`<div class="month">${btn(icon('back'), 'back', 'aria-label="Back"', 'ib')}<h1>${isG ? dot(x.color) + esc(v) : named(x)}${tip('detail')}</h1>${btn(icon('edit'), k, `data-v="${esc(v)}" aria-label="Edit name and ${isG ? 'colour' : 'icon'}" title="Edit"`, 'ib')}</div>`,
       `<div class="period">${seg('span', [['Month', 'Month'], ['Year', 'Year'], ['All', 'All time']], span)}${span === 'All' ? '' : monthBar(span === 'Month' ? mName(month) : y, span === 'Month' ? 'month' : 'year').replace(/h1>/g, 'h2>')}</div>
 <section class="hero">${M ? `<div class="facts first"><div><span>Amount</span><b>${rs(M.amount)}</b></div><div><span>Left</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b></div></div>` : ''}<span class="mute">Spent ${when}</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></section>
 <div class="two"><section><div class="head"><h2>By category</h2>${cat ? btn('Show all', 'cat', 'data-v=""', 'chip') : ''}</div>${rows.length ? byCategory(rows, 'cat', cat) : empty('Nothing spent in this period.')}</section>
@@ -185,9 +187,9 @@ const views = {
     const fig = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`, dash = '<span class="mute">–</span>', num = n => n ? minus(n) : dash;
     const name = yr ? y : mName(month), left = M => `<td class="${M.left < 0 ? 'over' : ''}">${M.amount || M.spent ? minus(M.left) : dash}</td>`;
     const tot = k => Ms.reduce((t, M) => t + M[k], 0), inG = (m, g) => total(rows.filter(r => r.group === g && r.date.startsWith(m)));
-    return [monthBar(yr ? y : mName(month), yr ? 'year' : 'month'), `<div class="period">${seg('by', [['Month', 'By month'], ['Year', 'By year']], by)}<div class="chips">${btn(icon('file') + 'Download PDF', 'pdf', '', 'chip')}${btn(icon('sheet') + 'Download Excel', 'xlsx', '', 'chip')}</div></div>
+    return [monthBar(yr ? y : mName(month), yr ? 'year' : 'month'), `<div class="period">${`<div class="segtip">${seg('by', [['Month', 'By month'], ['Year', 'By year']], by)}${tip('summary')}</div>`}<div class="chips">${btn(icon('file') + 'Download PDF', 'pdf', '', 'chip')}${btn(icon('sheet') + 'Download Excel', 'xlsx', '', 'chip')}${tip('downloads')}</div></div>
 ${accs.map(a => `<section class="report"><h2>${named(a)}</h2><div class="facts">${fig('Amount', fmt(a.amount))}${fig('Spent', fmt(a.spent))}${fig('Left', minus(a.left), a.left < 0 ? 'over' : 'ok')}</div></section>`).join('')}
-${yr ? `<section><h2>Month by month</h2><p class="mute">Press a month to see its report and all its transactions.</p><div class="scroll"><table><thead><tr><th>Month</th><th>Amount</th><th>Spent</th><th>Left</th>${groups.map(g => `<th>${dot(g.color)}${esc(g.name)}</th>`).join('')}</tr></thead>
+${yr ? `<section><h2>Month by month${tip('table')}</h2><p class="mute">Press a month to see its report and all its transactions.</p><div class="scroll"><table><thead><tr><th>Month</th><th>Amount</th><th>Spent</th><th>Left</th>${groups.map(g => `<th>${dot(g.color)}${esc(g.name)}</th>`).join('')}</tr></thead>
 <tbody>${months.map((m, i) => { const M = Ms[i]; return `<tr><th scope="row"><button type="button" data-do="openmonth" data-v="${m}">${date(m + '-01', { month: 'long' })}</button></th><td>${num(M.amount)}</td><td>${num(M.spent)}</td>${left(M)}${groups.map(g => `<td>${num(inG(m, g.name))}</td>`).join('')}</tr>`; }).join('')}</tbody>
 <tfoot><tr><th>Total</th><td>${num(tot('amount'))}</td><td>${num(spent)}</td>${left({ amount: tot('amount'), spent, left: tot('left') })}${groups.map(g => `<td>${num(g.spent)}</td>`).join('')}</tr></tfoot></table></div></section>` : ''}
 <div class="two"><section><h2>Where it was spent</h2>${groups.map(g => `<button type="button" class="row" data-do="opengroup" data-v="${esc(g.name)}"><span class="main"><span>${dot(g.color)}${esc(g.name)}</span><small>${plural(g.n, 'transaction', 'transactions')}</small></span><span class="amt">${fmt(g.spent)}<small>${spent ? Math.round(g.spent / spent * 100) : 0}%</small></span></button>`).join('')}<p class="ends"><span>Total spent in ${name}</span><strong>${rs(spent)}</strong></p></section>
@@ -195,7 +197,8 @@ ${yr ? `<section><h2>Month by month</h2><p class="mute">Press a month to see its
 ${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${rows.length ? listed(rows) : empty('No expenses in this month.')}</section>`}`];
   },
   settings() {
-    const set = (title, note, body, add = '') => `<section><div class="head"><div><h2>${title}</h2>${note ? `<p class="mute">${note}</p>` : ''}</div>${add}</div>${body}</section>`, chips = l => `<div class="chips">${l.join('')}</div>`, plus = (act) => btn(icon('plus') + 'Add', act, '', 'chip');
+    const KEYS = { Accounts: 'setaccounts', Groups: 'setgroups', Categories: 'setcats', 'Icon style': 'look', Theme: 'theme', 'Google Sheets': 'sheets', Backup: 'backup' };
+    const set = (title, note, body, add = '') => `<section><div class="head"><div><h2>${title}${KEYS[title] ? tip(KEYS[title]) : ''}</h2>${note ? `<p class="mute">${note}</p>` : ''}</div>${add}</div>${body}</section>`, chips = l => `<div class="chips">${l.join('')}</div>`, plus = (act) => btn(icon('plus') + 'Add', act, '', 'chip');
     return ['<div class="month"><h1>Settings</h1></div>', `<div class="two"><div>
 ${set('Accounts', 'Where your money is.', chips(store.accounts.map(a => btn(named(a), 'account', `data-v="${esc(a.name)}"`, 'chip'))), plus('account'))}
 ${set('Groups', 'Who or what the expense was for.', chips(store.groups.map(g => btn(dot(g.color) + esc(g.name), 'group', `data-v="${esc(g.name)}"`, 'chip'))), plus('group'))}
@@ -239,7 +242,7 @@ function newEntry() {
 function entryDialog(v) {
   const cats = [...store.data.Categories]; if (v.category && !cats.some(c => c.name === v.category)) cats.push(store.category(v.category));
   const add = (k, what) => btn(icon('plus') + 'New', 'newin', `data-v="${k}" aria-label="New ${k}"`, 'newpill');
-  open(`<h2>${v.id ? 'Edit' : 'Add'} expense</h2>
+  open(`<h2>${v.id ? 'Edit' : 'Add'} expense${tip('entry')}</h2>
 <div class="pair top">${field('Amount (PKR)', text('amount', v.amount, 'inputmode="decimal" placeholder="0" autofocus'), 'big')}${field('What is it?', text('title', v.title, 'maxlength="80" placeholder="Milk, petrol" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list"'), 'big')}<div id="sugg" role="listbox" aria-label="Earlier items" hidden></div></div>
 <fieldset><legend>Spent on</legend><div class="pills">${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${add('group')}</div></fieldset>
 <fieldset><legend>Paid from</legend><div class="pills">${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${add('account')}</div></fieldset>
@@ -261,7 +264,7 @@ ${acts('Save', v.id ? del('delete', v.id) : '')}`, () => {
 // The amount an account starts a month with. It belongs to that month only and is not a transaction.
 function amountDialog(name) {
   const m = month, last = shiftMonth(m, -1), was = store.monthly(last).list.find(a => a.name === name), full = date(last + '-01', { month: 'long' });
-  open(`<h2>${esc(name)}, ${mName(m)}</h2>${field('Amount for this month (PKR)', text('amount', store.amountFor(m, name) || '', 'inputmode="decimal" placeholder="0" autofocus'), 'big')}
+  open(`<h2>${esc(name)}, ${mName(m)}${tip('amount')}</h2>${field('Amount for this month (PKR)', text('amount', store.amountFor(m, name) || '', 'inputmode="decimal" placeholder="0" autofocus'), 'big')}
 ${was?.amount ? `<p class="mute">${full} had ${fmt(was.amount)}, and ${was.left < 0 ? `went over by ${fmt(-was.left)}` : `${fmt(was.left)} was left`}.</p>` : ''}<p class="mute">Only for ${mName(m)}. What you spend in this month comes off it.</p>${acts('Save')}`, f => {
     const raw = f.get('amount').trim(), n = raw ? parseAmount(raw) : 0; if (Number.isNaN(n)) return 'Enter the amount as a number.';
     if (change([store.amountOp(m, name, n)])) toast('Saved');
@@ -348,6 +351,27 @@ async function restoreDialog(file) {
     render(); later(); toast('Backup restored');
   });
 }
+// A small box beside the "i". Pressing anywhere else, scrolling or Esc closes it.
+let helpBox, helpShut = {};
+function help(k, b) {
+  const open = helpBox?.isConnected && helpBox.matches(':popover-open');
+  if (open) helpBox.hidePopover();
+  if ((open && helpBox.from === b) || (helpShut.from === b && Date.now() - helpShut.at < 350)) return;
+  helpBox?.remove();
+  const [title, what, how] = HELP[k], box = helpBox = document.createElement('div');
+  box.className = 'help'; box.popover = 'auto'; box.from = b;
+  box.innerHTML = `<strong>${esc(title)}</strong><p>${esc(what)}</p><p>${esc(how)}</p>`;
+  (b.closest('dialog') || document.body).append(box);
+  box.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { helpShut = { from: b, at: Date.now() }; b.setAttribute('aria-expanded', 'false'); } });
+  box.showPopover(); b.setAttribute('aria-expanded', 'true');
+  const r = b.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, mid = r.left + r.width / 2;
+  const left = Math.max(10, Math.min(mid - 30, innerWidth - w - 10)), up = r.bottom + h + 12 > innerHeight && r.top > h + 12;
+  box.style.left = left + 'px';
+  box.style.top = (up ? r.top - h - 5 : Math.max(10, Math.min(r.bottom + 5, innerHeight - h - 10))) + 'px';
+  box.style.setProperty('--at', mid - left + 'px');
+  box.classList.toggle('up', up);
+  addEventListener('scroll', e => { if (e.target !== box && box.isConnected) box.hidePopover(); }, { capture: true, once: true });
+}
 function toast(words, undo) {
   const e = $('#toast'), hide = () => e.matches(':popover-open') && e.hidePopover(); e.textContent = words;
   if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = () => { undo(); hide(); }; e.append(b); }
@@ -372,7 +396,7 @@ const theme = () => { document.documentElement.style.colorScheme = store.setting
 const find = (t, id) => store.data[t].find(r => r.id === id);
 const act = {
   add: () => newEntry(), edit: d => { const r = find('Entries', d.id); if (r) { after = null; entryDialog({ ...r }); } },
-  usetitle: d => useTitle(sugg[d.v]),
+  usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
   when: d => { $('#dlg [name=date]').value = ed.date = shiftDay(now, -d.v); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
@@ -395,7 +419,7 @@ function show() { route(); limit = 200; render(); scrollTo(0, 0); }
 function go(p) { history.pushState({ inApp: true }, '', '#' + p); show(); }
 addEventListener('popstate', () => { after = null; if ($('#dlg').open) closeDlg(); show(); });
 
-document.addEventListener('click', e => { const b = e.target.closest('[data-do],[data-go]'); if (b) b.dataset.go ? go(b.dataset.go) : act[b.dataset.do](b.dataset); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-do],[data-go]'); if (b) b.dataset.go ? go(b.dataset.go) : act[b.dataset.do](b.dataset, b); });
 document.addEventListener('submit', e => { e.preventDefault(); const r = onSave?.(new FormData(e.target)); if (typeof r === 'string') $('#dlg .err').textContent = r; else if (!r) closeDlg(); });
 $('#dlg').addEventListener('cancel', e => { if (after) { e.preventDefault(); closeDlg(); } });
 document.addEventListener('input', e => {
