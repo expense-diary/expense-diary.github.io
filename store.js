@@ -11,21 +11,29 @@ export const TABLES = {
 };
 const NAMES = Object.keys(TABLES);
 export const COLORS = ['#d9622b', '#2e8b57', '#c2417a', '#2f6fd0', '#b7791f', '#c8423b', '#7a4fc4', '#138086', '#4b55c4', '#8a5a3c', '#5c8a1e', '#a13d9b', '#566573'];
-const CATS = [
+// The categories the first version started with; only used to update profiles made back then.
+const OLD_CATS = [
   ['Dining', 'dining', 0], ['Groceries', 'cart', 1], ['Shopping', 'bag', 2], ['Transport', 'car', 3],
   ['Snacks Food', 'popcorn', 4], ['Diet', 'apple', 10], ['Home Bills', 'receipt', 5], ['Rent & Packages', 'house', 8],
   ['Bike Expenses', 'bike', 12], ['Medical', 'medical', 7], ['Fees', 'gym', 6], ['Pocket Money', 'wallet', 9],
   ['Personal Care', 'care', 11], ['Gifts', 'gift', 2], ['Travel', 'bus', 3], ['Work', 'briefcase', 9],
   ['Subscriptions', 'repeat', 6], ['Committee', 'piggy', 7], ['Sadaqah', 'heart', 1], ['Extra Expenses', 'tag', 12],
 ];
+// What a new account starts with: plain, common choices that each person renames, removes or adds to.
+// An account that already has its own lists in its Google Sheet keeps them.
+const CATS = [
+  ['Food & Dining', 'dining', 0], ['Groceries', 'cart', 1], ['Transport', 'car', 3], ['Fuel', 'fuel', 12],
+  ['Bills & Utilities', 'receipt', 5], ['Rent', 'house', 8], ['Shopping', 'bag', 2], ['Health', 'medical', 7],
+  ['Education', 'school', 6], ['Mobile & Internet', 'phone', 9], ['Gifts & Charity', 'gift', 11], ['Other', 'tag', 12],
+];
 // The emojis these categories and the accounts had before the drawn icons.
 const EMOJIS = ['🍴', '🥬', '🛍️', '🚋', '🍿', '🍜', '🧾', '💵', '🏍️', '💊', '🏋️', '👛', '🧴', '🎁', '🚌', '💼', '🔄', '🐷', '🤲', '💸'], ACCOUNT_EMOJIS = { '💰': 'wallet', '🏦': 'bank', '💵': 'cash' };
-const GROUPS = [['Personal', '#1c9a38'], ['Home', '#3d5bd6'], ['Family', '#c23a33']];
+const GROUPS = [['Personal', '#1c9a38'], ['Home', '#3d5bd6']];
 // What a new profile starts with. "seed" rows are dropped when the account's sheet already has rows of that kind.
 const seeds = () => [
   ...CATS.map(([name, icon, c], i) => ({ table: 'Categories', row: { name, icon, color: COLORS[c], id: 'cat-' + i } })),
   ...GROUPS.map(([name, color], i) => ({ table: 'Groups', row: { name, color, id: 'grp-' + i } })),
-  { table: 'Accounts', row: { name: 'Budget', icon: 'wallet', id: 'acc-main' } },
+  { table: 'Accounts', row: { name: 'Cash', icon: 'wallet', id: 'acc-main' } },
 ].map(o => ({ ...o, op: 'put', seed: true, tag: 'seed' }));
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -89,7 +97,7 @@ export class Store {
   redraw() {
     this.p.v = 3; this.save();
     const ops = [];
-    for (const r of this.data.Categories) { const i = r.id.startsWith('cat-') ? +r.id.slice(4) : -1; if (CATS[i] && r.icon === EMOJIS[i]) ops.push({ op: 'put', table: 'Categories', row: { ...r, icon: CATS[i][1], color: COLORS[CATS[i][2]] } }); else if (r.icon === '📌') ops.push({ op: 'put', table: 'Categories', row: { ...r, icon: 'tag' } }); }
+    for (const r of this.data.Categories) { const i = r.id.startsWith('cat-') ? +r.id.slice(4) : -1; if (OLD_CATS[i] && r.icon === EMOJIS[i]) ops.push({ op: 'put', table: 'Categories', row: { ...r, icon: OLD_CATS[i][1], color: COLORS[OLD_CATS[i][2]] } }); else if (r.icon === '📌') ops.push({ op: 'put', table: 'Categories', row: { ...r, icon: 'tag' } }); }
     for (const r of this.data.Accounts) if (ACCOUNT_EMOJIS[r.icon]) ops.push({ op: 'put', table: 'Accounts', row: { ...r, icon: ACCOUNT_EMOJIS[r.icon] } });
     this.apply(ops);
   }

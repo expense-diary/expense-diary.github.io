@@ -30,7 +30,7 @@ header { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; min-
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: var(--brand); color: var(--on); border-radius: 10px; padding: 10px 20px; min-height: 44px; font-weight: 600; white-space: nowrap; }
 .btn.alt { background: var(--soft); color: var(--ink); } .btn.danger { background: none; color: var(--over); padding-inline: 6px; }
 .fab { position: fixed; z-index: 3; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); width: 66px; height: 66px; display: grid; place-items: center; border-radius: 20px; background: var(--brand); color: var(--on); box-shadow: 0 4px 16px #0005; } .fab svg { width: 32px; height: 32px; }
-.note { background: var(--soft); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; } .note span { flex: 1 1 220px; }
+.note { background: var(--soft); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; } .note > span:first-child { flex: 1 1 220px; } .note .chips { flex: none; }
 
 /* sections */
 section { background: var(--card); border-radius: 16px; padding: 18px; margin-bottom: 14px; min-width: 0; }
