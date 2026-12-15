@@ -198,13 +198,13 @@ export class Google {
     const q = encodeURIComponent("appProperties has { key='dailyexpenses' and value='1' } and trashed=false");
     const { files } = await this.call(`${this.drive}/files?q=${q}&orderBy=createdTime&fields=files(id)`);
     if (files.length) return files[0].id;
-    return (await this.call(this.drive + '/files?fields=id', 'POST', { name: 'Daily Expenses Tracker', mimeType: 'application/vnd.google-apps.spreadsheet', appProperties: { dailyexpenses: '1' } })).id;
+    return (await this.call(this.drive + '/files?fields=id', 'POST', { name: 'Expense Diary', mimeType: 'application/vnd.google-apps.spreadsheet', appProperties: { dailyexpenses: '1' } })).id;
   }
   // Adds whatever tabs are missing, laid out and formatted, in one atomic request; returns title -> sheetId.
   async ensureTabs(id) {
     const get = async () => Object.fromEntries((await this.call(`${this.sheets}/${id}?fields=sheets.properties(sheetId,title)`)).sheets.map(s => [s.properties.title, s.properties.sheetId]));
     const have = await get(), requests = [], isNew = !NAMES.some(n => TABLES[n].tab in have);
-    if (isNew) requests.push({ updateSpreadsheetProperties: { properties: { locale: 'en_GB', title: 'Daily Expenses Tracker' }, fields: 'locale,title' } });
+    if (isNew) requests.push({ updateSpreadsheetProperties: { properties: { locale: 'en_GB', title: 'Expense Diary' }, fields: 'locale,title' } });
     const color = h => ({ red: parseInt(h.slice(1, 3), 16) / 255, green: parseInt(h.slice(3, 5), 16) / 255, blue: parseInt(h.slice(5, 7), 16) / 255 });
     const head = v => ({ userEnteredValue: { stringValue: v }, userEnteredFormat: { backgroundColor: color('#1b5e55'), horizontalAlignment: 'CENTER', verticalAlignment: 'MIDDLE', textFormat: { bold: true, fontFamily: 'Arial', foregroundColor: color('#ffffff') } } });
     if (!('Overview' in have)) requests.push({ addSheet: { properties: { sheetId: 8000, title: 'Overview', index: 0, tabColorStyle: { rgbColor: color('#1b5e55') }, gridProperties: { rowCount: 60, columnCount: 8, hideGridlines: true } } } });

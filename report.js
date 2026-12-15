@@ -55,7 +55,7 @@ function cell(v, s = '', extra = {}) {
 export function overview(data, changed) {
   const allGroups = names(data.Groups, data.Entries, 'group'), cols = Math.max(5 + allGroups.length, 6), rows = [], merges = [];
   const line = (...cells) => rows.push(cells), gap = () => rows.push([]), across = s => merges.push([rows.length - 1, 0, cols]);
-  line(cell('Daily Expenses Tracker', 'title')); across();
+  line(cell('Expense Diary', 'title')); across();
   line(cell(`Made by the app from your expenses. Last change: ${changed}. Add or edit expenses in the app, or in the Expenses tab.`, 'note')); across();
   gap();
   const now = new Date().toISOString().slice(0, 7), M = model(data, { m: now });
@@ -123,7 +123,7 @@ export function pdf(data, period, made = new Date()) {
   };
   page();
   rect(0, 0, W, 92, TEAL);
-  text('Daily Expenses Tracker', X, 42, 21, '#ffffff', true);
+  text('Expense Diary', X, 42, 21, '#ffffff', true);
   text(R.year ? `Yearly report  |  ${R.title}` : `Monthly report  |  ${R.title}`, X, 66, 12, '#cfe6e1');
   text(`Made on ${dayName(made.toISOString().slice(0, 10))}`, X, 66, 9, '#cfe6e1', false, 'right', CW);
   y = 112;
@@ -148,7 +148,7 @@ export function pdf(data, period, made = new Date()) {
   if (R.rows.length) table([{ h: 'Date', w: 82, get: r => new Date(r.date + 'T12:00').toLocaleDateString('en-GB', R.year ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }) }, { h: 'Item', w: rest, get: r => r.title || r.category }, { h: 'Category', w: 95, get: r => r.category }, { h: 'Spent on', w: 80, get: r => r.group, dot: r => names(data.Groups, data.Entries, 'group').find(g => g.name === r.group)?.color || '#566573' }, ...(many ? [{ h: 'Paid from', w: 75, get: r => r.account }] : []), N('amount', 'Amount', 70)],
     R.rows, ['Total', '', '', '', ...(many ? [''] : []), fmt(R.spent)]);
   else text('No transactions in this period.', X, y + 10, 9, GREY);
-  pages.forEach((o, i) => { ops = o; text(`Daily Expenses Tracker  |  ${R.title}`, X, H - 24, 8, GREY); text(`Page ${i + 1} of ${pages.length}`, X, H - 24, 8, GREY, false, 'right', CW); });
+  pages.forEach((o, i) => { ops = o; text(`Expense Diary  |  ${R.title}`, X, H - 24, 8, GREY); text(`Page ${i + 1} of ${pages.length}`, X, H - 24, 8, GREY, false, 'right', CW); });
 
   // Writes the file: catalog, page tree, two fonts, then each page with its content.
   const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'], kids = [];
@@ -157,7 +157,7 @@ export function pdf(data, period, made = new Date()) {
   let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'; const at = [];
   objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
   const xref = out.length;
-  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info << /Title (Daily Expenses Tracker - ${latin(R.title)}) /Producer (Daily Expenses Tracker) >> >>\nstartxref\n${xref}\n%%EOF`;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info << /Title (Expense Diary - ${latin(R.title)}) /Producer (Expense Diary) >> >>\nstartxref\n${xref}\n%%EOF`;
   return Uint8Array.from(out, ch => ch.charCodeAt(0));
 }
 
@@ -191,7 +191,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleShe
 export function xlsx(data, period, made = new Date()) {
   const R = model(data, period), S = [], merges = [], line = (...c) => S.push(c), gap = () => S.push([]);
   const band = t => { line([t, 'band'], ['', 'band'], ['', 'band'], ['', 'band'], ['', 'band']); merges.push(`A${S.length}:E${S.length}`); };
-  line(['Daily Expenses Tracker', 'title']); line([`${R.year ? 'Yearly' : 'Monthly'} report: ${R.title}. Made on ${dayName(made.toISOString().slice(0, 10))}.`, 'note']); gap();
+  line(['Expense Diary', 'title']); line([`${R.year ? 'Yearly' : 'Monthly'} report: ${R.title}. Made on ${dayName(made.toISOString().slice(0, 10))}.`, 'note']); gap();
   line(...['Amount', 'Spent', 'Left', 'Transactions'].map(t => [t, 'head'])); line([R.amount, 'big'], [R.spent, 'big'], [R.left, 'big'], [R.n, 'big']); gap();
   if (R.year) {
     band('Month by month'); line(...['Month', 'Amount', 'Spent', 'Left', 'Transactions', ...R.groups.map(g => g.name)].map(t => [t, 'head']));

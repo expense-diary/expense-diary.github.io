@@ -203,12 +203,12 @@ ${set('Categories', 'The same list for every group.', chips(store.data.Categorie
 ${set('Icon style', 'How category and account icons look.', `<div class="looks" role="radiogroup" aria-label="Icon style">${Object.entries(STYLES).map(([k, n]) => `<label><input type="radio" name="icons" id="s-icons-${k}" value="${k}" ${k === iconStyle() ? 'checked' : ''}><span><span class="show">${store.data.Categories.slice(0, 4).map(c => face(c.icon, c.color, k)).join('')}</span>${n}</span></label>`).join('')}</div>`)}</div><div>
 ${set('Theme', '', seg('theme', [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], store.setting('theme')))}
 ${set('Google Sheets', signedIn() ? `Signed in as ${esc(store.email)}.` : CONFIG.clientId ? 'Sign in to keep the same record on your phone and PC. It goes into a sheet in your own Google Drive.' : 'Not set up yet. Your record is only in this browser, so download a backup now and then.', signedIn() ? `<div class="chips">${store.p.sheetId ? `<a class="chip" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(store.p.sheetId)}" target="_blank" rel="noopener">Open the sheet</a>` : ''}${btn('Switch account', 'signin', '', 'chip')}${btn('Sign out', 'signout', '', 'chip')}</div>` : CONFIG.clientId ? btn('Sign in with Google', 'signin', '', 'btn') : '')}
-${set('Backup', 'A file with everything you have recorded.', `<div class="chips">${btn('Download backup', 'backup', '', 'chip')}${btn('Restore from file', 'pickfile', '', 'chip')}</div>`)}</div></div>`];
+${set('Backup', 'A file with everything you have recorded. <a href="privacy.html">Privacy</a>', `<div class="chips">${btn('Download backup', 'backup', '', 'chip')}${btn('Restore from file', 'pickfile', '', 'chip')}</div>`)}</div></div>`];
   },
 };
 function render() {
   const a = document.activeElement, id = a?.closest('#app') && a.id, pos = id && a.matches('input[type=text]') ? [a.selectionStart, a.selectionEnd] : null, [head, body] = views[page]();
-  $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Daily Expenses Tracker</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
+  $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Expense Diary</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
 <main><header>${head}<button type="button" id="status" data-do="status"></button></header>
 ${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
 <button type="button" class="fab" data-do="add" aria-label="Add expense">${icon('plus')}</button>`;
@@ -328,7 +328,7 @@ function categoryDialog(c) {
 // The month or year shown on the Summary page, and a file for it.
 const period = () => by === 'Year' ? { y: month.slice(0, 4) } : { m: month };
 function download(bytes, ext, type) {
-  const name = `Daily Expenses Tracker - ${by === 'Year' ? month.slice(0, 4) : mName(month)}.${ext}`, a = document.createElement('a');
+  const name = `Expense Diary - ${by === 'Year' ? month.slice(0, 4) : mName(month)}.${ext}`, a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast(`${name} downloaded`);
 }
@@ -338,12 +338,12 @@ function saveCopy(name) {
 }
 async function restoreDialog(file) {
   const b = readBackup(await file.text());
-  if (!b) return toast('That is not a Daily Expenses Tracker backup file.');
+  if (!b) return toast('That is not a Expense Diary backup file.');
   const l = newest(b.data.Entries), d = x => date(x.date, { day: 'numeric', month: 'short', year: 'numeric' });
   open(`<h2>Restore this backup?</h2><p>${plural(l.length, 'transaction', 'transactions')}${l.length ? `, from ${d(l.at(-1))} to ${d(l[0])}` : ''}.${b.bad ? ` ${plural(b.bad, 'damaged row', 'damaged rows')} will be skipped.` : ''}</p>
 <div class="choice"><label><input type="radio" name="how" value="keep" checked><span>Bring back what is in the file<small>Transactions added since the backup stay.</small></span></label><label><input type="radio" name="how" value="all"><span>Replace everything<small>Transactions that are not in the file are deleted. A copy of what you have now is downloaded first.</small></span></label></div>${acts('Restore')}`, f => {
     const all = f.get('how') === 'all';
-    if (all) { if (!confirm('Delete everything that is not in this file?')) return 'Nothing was changed.'; saveCopy('daily-expenses-tracker-before-restore'); }
+    if (all) { if (!confirm('Delete everything that is not in this file?')) return 'Nothing was changed.'; saveCopy('expense-diary-before-restore'); }
     try { restore(store, b.data, all); } catch { store.load(); return 'Not restored: this browser’s storage is full.'; }
     render(); later(); toast('Backup restored');
   });
@@ -386,7 +386,7 @@ const act = {
   close: () => closeDlg(), signin: () => signIn('choose'), signout: signOut,
   status: () => !signedIn() ? signIn('choose') : !ready() ? signIn('hint') : runSync(),
   recreate: () => { store.load(); store.p.sheetId = ''; store.save(); queueAll(store); status = statusErr = ''; runSync(); },
-  backup: () => saveCopy('daily-expenses-tracker'),
+  backup: () => saveCopy('expense-diary'),
   pdf: () => download(pdf(store.data, period()), 'pdf', 'application/pdf'), xlsx: () => download(xlsx(store.data, period()), 'xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
   pickfile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && restoreDialog(i.files[0]); i.click(); },
 };
