@@ -1,0 +1,437 @@
+import { CONFIG } from './config.js';
+import { ICONS } from './icons.js';
+import { ART } from './art.js';
+import { pdf, xlsx } from './report.js';
+import { Store, Google, sync, queueAll, readBackup, restore, parseAmount, today, isoDate, shiftDay, shiftMonth, daysBetween, newest, total, same, uid, COLORS, P } from './store.js';
+
+const $ = s => document.querySelector(s), LS = localStorage;
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const fmt = n => (n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }), rs = n => (n < 0 ? '−' : '') + 'Rs ' + fmt(Math.abs(n));
+const date = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-GB', o);
+const dName = d => { const n = daysBetween(d, today()); return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : n === -1 ? 'Tomorrow' : date(d, { weekday: 'long', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }) }); };
+const mName = m => date(m + '-01', { month: 'long', year: 'numeric' });
+const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
+const PAGES = { home: 'Home', transactions: 'Transactions', summary: 'Summary', settings: 'Settings' };
+
+let store = new Store(LS.getItem('daily:active'));
+let now = today(), month = now.slice(0, 7), limit = 200, by = 'Month';
+// The address decides the page, so the phone's back button works: #home, #group/Home, #account/Main
+let page, detail;
+function route() {
+  const [p, v] = location.hash.slice(1).split('/');
+  if ((p === 'group' || p === 'account') && v) { page = 'detail'; detail = { k: p, v: decodeURIComponent(v), span: detail?.span || 'Month', cat: '' }; } else { page = PAGES[p] ? p : 'home'; detail = null; }
+}
+const blankF = () => ({ q: '', category: '', accounts: [], groups: [] });
+let F = blankF();
+let status = '', statusErr = '', busy = false, again = false, timer, toastT;
+
+/* ---------- sign-in: full-page redirect, so no popup can be blocked ---------- */
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const here = location.origin + location.pathname.replace(/index\.html$/, '');
+const token = () => { const t = JSON.parse(LS.getItem('daily:token') || 'null'); return t && t.exp > Date.now() + 60e3 ? t : null; };
+function signIn(mode) {
+  if (!CONFIG.clientId) return toast('Google sign-in is not set up yet. Your entries are saved on this device.');
+  const state = crypto.randomUUID();
+  sessionStorage.setItem('daily:auth', JSON.stringify({ state, mode }));
+  const q = new URLSearchParams({ client_id: CONFIG.clientId, redirect_uri: here, response_type: 'token', scope: SCOPE, state });
+  if (mode === 'choose') q.set('prompt', 'select_account'); else q.set('login_hint', store.email);
+  if (mode === 'silent') q.set('prompt', 'none');
+  location.href = (CONFIG.authUrl || 'https://accounts.google.com/o/oauth2/v2/auth') + '?' + q;
+}
+async function finishSignIn() {
+  if (!/(^#|&)(access_token|error)=/.test(location.hash)) return;
+  const q = new URLSearchParams(location.hash.slice(1)), saved = JSON.parse(sessionStorage.getItem('daily:auth') || 'null');
+  sessionStorage.removeItem('daily:auth');
+  history.replaceState(null, '', here);
+  if (!saved || q.get('state') !== saved.state) return;
+  if (!q.get('access_token')) { if (saved.mode !== 'silent') toast('Sign-in was cancelled.'); return; }
+  if (!(q.get('scope') || '').split(' ').includes(SCOPE)) return toast('Google Drive permission was not allowed. Sign in again and tick it.');
+  const t = { t: q.get('access_token'), exp: Date.now() + Number(q.get('expires_in') || 3600) * 1000 };
+  try { t.email = (await new Google(t.t, CONFIG).me()).emailAddress; } catch (e) { return toast('Sign-in failed: ' + e.message); }
+  LS.setItem('daily:token', JSON.stringify(t));
+  LS.setItem('daily:active', t.email);
+  store = new Store(t.email);
+  const local = new Store('local');
+  if (local.pending && confirm(`Move the entries already on this device into ${t.email}?`)) { queueAll(store, local); local.clear(); }
+}
+function signOut() {
+  if (store.pending && !confirm(`${plural(store.pending, 'change is', 'changes are')} not in Google Sheets yet. They stay on this device until you sign in to this account again. Sign out?`)) return;
+  LS.removeItem('daily:token'); LS.removeItem('daily:active');
+  store = new Store(); status = statusErr = '';
+  render();
+}
+
+/* ---------- sync ---------- */
+const signedIn = () => store.email !== 'local';
+const ready = () => signedIn() && token()?.email === store.email;
+const typing = () => { const e = document.activeElement; return !!e?.closest('#app') && e.matches('input[type=text]') && !!e.value; };
+function later() { clearTimeout(timer); timer = setTimeout(runSync, 700); }
+async function runSync() {
+  if (!ready() || !navigator.onLine) return paintStatus();
+  if (busy) { again = true; return; }
+  busy = true; paintStatus();
+  const s = store;
+  try {
+    const { bad } = await sync(s, new Google(token().t, CONFIG));
+    status = ''; statusErr = bad ? `${plural(bad, 'row', 'rows')} in your Google Sheet could not be read (check the date and amount). They were left untouched.` : '';
+  } catch (e) {
+    if (e.status === 401) LS.removeItem('daily:token');
+    const quiet = e.status === 0 || e.status === 401;
+    status = quiet ? '' : e.status === 404 ? 'missing' : 'error';
+    statusErr = quiet ? '' : e.status === 404 ? 'Your Google Sheet was not found. It may have been deleted.' : e.message || String(e);
+  }
+  busy = false;
+  if (s === store) { store.load(); typing() ? paintStatus() : render(); }
+  if (again) { again = false; later(); }
+}
+function statusText() {
+  if (!signedIn()) return 'Only on this device';
+  if (busy) return 'Syncing…';
+  if (!navigator.onLine) return store.pending ? `Offline, ${store.pending} waiting` : 'Offline';
+  if (!ready()) return 'Tap to reconnect';
+  if (status) return 'Sync problem';
+  return store.pending ? `${store.pending} waiting` : store.p.lastSync ? 'Saved to Sheets' : 'Connecting…';
+}
+function paintStatus() {
+  const b = $('#status'); if (!b) return;
+  b.className = 'status' + (status || (signedIn() && !ready()) || !navigator.onLine ? ' amber' : signedIn() ? ' fine' : '');
+  b.innerHTML = `<i></i><span>${esc(statusText())}</span>`; b.title = statusText();
+}
+function change(ops) {
+  try { store.apply(ops); } catch { store.load(); toast('Not saved: this browser’s storage is full or blocked.'); return false; }
+  render(); later(); return true;
+}
+
+/* ---------- pieces ---------- */
+const PATHS = {
+  home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
+  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+};
+const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
+// Three looks for the same icons, chosen in Settings and kept on this device.
+const STYLES = { color: 'Colourful', solid: 'Simple', emoji: 'Emoji' };
+const iconStyle = () => { const s = store.setting('look'); return Object.hasOwn(STYLES, s) ? s : 'color'; };
+// An icon by name, or an emoji the user typed in an older version.
+const glyph = (i, style = iconStyle()) => !Object.hasOwn(ICONS, i) || style === 'emoji' ? `<span class="emo" aria-hidden="true">${esc(ICONS[i]?.[2] || i)}</span>`
+  : style === 'color' ? `<svg class="art" viewBox="0 0 32 32" aria-hidden="true">${ART[i]}</svg>` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[i][1]}"/></svg>`;
+const face = (i, color, style = iconStyle()) => `<span class="face ${style}" style="--c:${esc(color || '#566573')}">${glyph(i, style)}</span>`;
+const named = a => `<span class="named">${a.color || iconStyle() === 'color' ? face(a.icon, a.color || '#2a7f74') : glyph(a.icon)}${esc(a.name)}</span>`;
+const dot = color => `<i class="dot" style="background:${esc(color)}"></i>`;
+const tag = name => name ? `<span class="tag" style="--c:${esc(store.group(name).color)}">${esc(name)}</span>` : '';
+const empty = t => `<p class="empty">${t}</p>`;
+const btn = (label, act, data = '', cls = 'btn alt') => `<button type="button" class="${cls}" data-do="${act}" ${data}>${label}</button>`;
+// A button with a tick inside once it is chosen. type is "checkbox" or "radio".
+const pill = (type, name, value, label, on, color = '', more = '') => `<label class="pill" ${color ? `style="--c:${esc(color)}"` : ''}><input type="${type}" name="${name}" value="${esc(value)}" ${on ? 'checked' : ''} ${more}><span>${icon('check')}${label}</span></label>`;
+const seg = (name, l, v) => `<div class="seg" role="radiogroup" aria-label="${name}">${l.map(([k, n]) => `<label><input type="radio" id="s-${name}-${k}" name="${name}" value="${k}" ${k === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>`;
+const minus = n => (n < 0 ? '−' : '') + fmt(Math.abs(n));
+const isNow = () => month === now.slice(0, 7);
+
+function entry(r) {
+  const c = store.category(r.category), bits = [r.title && c.name, store.accounts.length > 1 && r.account, r.note].filter(Boolean).join(' · ');
+  return `<button type="button" class="row" data-do="edit" data-id="${esc(r.id)}">${face(c.icon, c.color)}<span class="main">${esc(r.title || c.name)}<small>${tag(r.group)}${esc(bits)}</small></span><span class="amt">${fmt(r.amount)}</span></button>`;
+}
+function byDay(rows) {
+  const days = new Map(); for (const r of rows) days.get(r.date)?.push(r) || days.set(r.date, [r]);
+  return [...days].map(([d, l]) => `<h3 class="day"><span>${dName(d)}</span><span>${fmt(total(l))}</span></h3>${l.map(entry).join('')}`).join('');
+}
+const listed = rows => byDay(rows.slice(0, limit)) + (rows.length > limit ? btn(`Show more (${fmt(rows.length - limit)} left)`, 'more') : '');
+// Spending by category, largest first. With `act` every line can be pressed.
+function byCategory(rows, act, on) {
+  const sums = new Map(), all = total(rows); for (const r of rows) { const s = sums.get(r.category) || [0, 0]; sums.set(r.category, [s[0] + r.amount, s[1] + 1]); }
+  return [...sums].sort((a, b) => b[1][0] - a[1][0]).map(([n, [t, c]]) => { const i = store.category(n), line = `${face(i.icon, i.color)}<span class="main">${esc(i.name)}<small>${plural(c, 'transaction', 'transactions')}</small></span><span class="amt">${fmt(t)}<small>${Math.round(t / all * 100)}%</small></span>`; return act === 'none' ? `<div class="row">${line}</div>` : `<button type="button" class="row" data-do="${act}" data-v="${esc(n)}" ${on === undefined ? '' : `aria-pressed="${n === on}"`}>${line}</button>`; }).join('');
+}
+const ticks = (k, label, list, color) => `<fieldset><legend>${label}</legend><div class="pills">${pill('checkbox', k, '', 'All', !F[k].length, '', `id="t-${k}" data-all="${k}"`)}${list.map((x, i) => pill('checkbox', k, x.name, esc(x.name), F[k].includes(x.name), color(x), `id="t-${k}-${i}" data-tick="${k}"`)).join('')}</div></fieldset>`;
+const monthBar = (text = mName(month), step = 'month') => `<div class="month">${btn(icon('left'), step, 'data-v="-1" aria-label="Previous"', 'ib')}<h1>${text}</h1>${btn(icon('right'), step, 'data-v="1" aria-label="Next"', 'ib')}</div>${isNow() ? '' : btn('This month', 'today', '', 'chip')}`;
+
+/* ---------- pages: each gives [header, body] ---------- */
+const views = {
+  home() {
+    const M = store.monthly(month), [mf, mt] = store.period('Monthly', month + '-01'), [wf, wt] = store.period('Weekly', now), all = store.range(mf, mt), spent = total(all), rows = newest(all);
+    const fact = (k, v) => `<div><span>${k}</span><b>${fmt(v)}</b></div>`;
+    return [monthBar(), `<section class="hero"><span class="mute">Left in ${date(mf, { month: 'long' })}</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b>${M.amount ? '' : btn('Set amount', 'amount', `data-v="${esc(store.accounts[0].name)}"`, 'btn')}
+<div class="facts">${fact('Total amount', M.amount)}${isNow() ? fact('Spent today', store.spent(now, now)) + fact('This week', store.spent(wf, wt)) : ''}${fact(isNow() ? 'This month' : 'Spent', spent)}${isNow() ? '' : fact('Transactions', all.length)}</div></section>
+<section><div class="head"><div><h2>Accounts</h2><p class="mute">Each month has its own amount.</p></div>${btn(icon('plus') + 'Account', 'account', '', 'chip')}</div>
+<div class="tiles">${M.list.map(a => `<div class="tile"><button type="button" class="open" data-go="account/${esc(encodeURIComponent(a.name))}">${named(a)}<b class="${a.left < 0 ? 'over' : ''}">${minus(a.left)}</b><small>left of ${fmt(a.amount)}</small></button>${btn(icon('edit'), 'amount', `data-v="${esc(a.name)}" aria-label="Edit the amount in ${esc(a.name)} for ${mName(month)}" title="Edit amount"`, 'pen')}</div>`).join('')}</div></section>
+<section><div class="head"><h2>Where it was spent</h2>${btn(icon('plus') + 'Group', 'group', '', 'chip')}</div>
+<div class="tiles">${store.groups.map(g => { const l = all.filter(r => r.group === g.name); return `<div class="tile" style="--c:${esc(g.color)}"><button type="button" class="open" data-go="group/${esc(encodeURIComponent(g.name))}"><span>${dot(g.color)}${esc(g.name)}</span><b>${fmt(total(l))}</b><small>${plural(l.length, 'transaction', 'transactions')}</small></button></div>`; }).join('')}</div></section>
+<div class="two"><section><div class="head"><h2>Recent expenses</h2>${rows.length ? btn('See all', 'seeall', '', 'chip') : ''}</div>${rows.length ? byDay(rows.slice(0, 8)) : empty(isNow() ? 'No expenses yet this month. Press + to add the first one.' : 'No expenses in this month.')}</section>
+<section><h2>Spending by category</h2>${all.length ? byCategory(all, 'showcat') : empty('Your categories appear here once you add an expense.')}</section></div>`];
+  },
+  transactions() {
+    const q = F.q.trim(), [from, to] = store.period('Monthly', month + '-01'), rows = store.search({ ...F, ...(!q && { from, to }) }), on = F.q || F.category || F.accounts.length || F.groups.length;
+    const cats = [...new Set([...store.data.Categories.map(c => c.name), ...store.data.Entries.map(r => r.category)])].filter(Boolean);
+    return [q ? '<div class="month"><h1>All months</h1></div>' : monthBar(), `<div class="two side"><section class="filters">${ticks('accounts', 'Account', store.accounts, () => '')}${ticks('groups', 'Spent on', store.groups, g => g.color)}
+<label class="find"><span class="sr">Search</span>${icon('search')}<input type="text" id="f-q" data-f="q" placeholder="Search all months" value="${esc(F.q)}"></label>
+<select data-f="category" id="f-cat" aria-label="Category"><option value="">All categories</option>${cats.map(n => `<option value="${esc(n)}" ${n === F.category ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></section>
+<section><div class="head"><div class="hero"><span class="mute">Spent</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${on ? btn('Clear filters', 'clear', '', 'chip') : ''}</div>${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section></div>`];
+  },
+  // One group or one account.
+  detail() {
+    const { k, v, span, cat } = detail, isG = k === 'group', x = isG ? store.group(v) : store.accounts.find(a => a.name === v) || { name: v, icon: 'cash' };
+    const y = month.slice(0, 4), [from, to] = span === 'Month' ? store.period('Monthly', month + '-01') : span === 'Year' ? [y + '-01-01', y + '-12-31'] : ['', '9999'];
+    const rows = store.search({ [k + 's']: [v], from, to }), shown = cat ? rows.filter(r => r.category === cat) : rows, when = span === 'Month' ? (isNow() ? 'this month' : 'in ' + mName(month)) : span === 'Year' ? 'in ' + y : 'in all months', M = !isG && span === 'Month' && store.monthly(month).list.find(a => a.name === v);
+    return [`<div class="month">${btn(icon('back'), 'back', 'aria-label="Back"', 'ib')}<h1>${isG ? dot(x.color) + esc(v) : named(x)}</h1>${btn(icon('edit'), k, `data-v="${esc(v)}" aria-label="Edit name and ${isG ? 'colour' : 'icon'}" title="Edit"`, 'ib')}</div>`,
+      `<div class="period">${seg('span', [['Month', 'Month'], ['Year', 'Year'], ['All', 'All time']], span)}${span === 'All' ? '' : monthBar(span === 'Month' ? mName(month) : y, span === 'Month' ? 'month' : 'year').replace(/h1>/g, 'h2>')}</div>
+<section class="hero">${M ? `<div class="facts first"><div><span>Amount</span><b>${rs(M.amount)}</b></div><div><span>Left</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b></div></div>` : ''}<span class="mute">Spent ${when}</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></section>
+<div class="two"><section><div class="head"><h2>By category</h2>${cat ? btn('Show all', 'cat', 'data-v=""', 'chip') : ''}</div>${rows.length ? byCategory(rows, 'cat', cat) : empty('Nothing spent in this period.')}</section>
+<section><h2>${cat ? esc(cat) : 'Transactions'}</h2>${shown.length ? listed(shown) : empty('Nothing recorded in this period.')}</section></div>`];
+  },
+  // The whole report: one month with all its transactions, or a year month by month.
+  summary() {
+    const yr = by === 'Year', y = month.slice(0, 4), [from, to] = yr ? [y + '-01-01', y + '-12-31'] : store.period('Monthly', month + '-01'), rows = newest(store.range(from, to)), spent = total(rows);
+    const months = yr ? Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`) : [month], Ms = months.map(m => store.monthly(m));
+    const accs = store.accounts.map((a, i) => { const sum = k => Ms.reduce((t, M) => t + M.list[i][k], 0); return { ...a, amount: sum('amount'), spent: sum('spent'), left: sum('left') }; }).filter((a, i) => i === 0 || a.amount || a.spent);
+    const groups = store.groups.map(g => { const l = rows.filter(r => r.group === g.name); return { ...g, spent: total(l), n: l.length }; });
+    const fig = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`, dash = '<span class="mute">–</span>', num = n => n ? minus(n) : dash;
+    const name = yr ? y : mName(month), left = M => `<td class="${M.left < 0 ? 'over' : ''}">${M.amount || M.spent ? minus(M.left) : dash}</td>`;
+    const tot = k => Ms.reduce((t, M) => t + M[k], 0), inG = (m, g) => total(rows.filter(r => r.group === g && r.date.startsWith(m)));
+    return [monthBar(yr ? y : mName(month), yr ? 'year' : 'month'), `<div class="period">${seg('by', [['Month', 'By month'], ['Year', 'By year']], by)}<div class="chips">${btn(icon('file') + 'Download PDF', 'pdf', '', 'chip')}${btn(icon('sheet') + 'Download Excel', 'xlsx', '', 'chip')}</div></div>
+${accs.map(a => `<section class="report"><h2>${named(a)}</h2><div class="facts">${fig('Amount', fmt(a.amount))}${fig('Spent', fmt(a.spent))}${fig('Left', minus(a.left), a.left < 0 ? 'over' : 'ok')}</div></section>`).join('')}
+${yr ? `<section><h2>Month by month</h2><p class="mute">Press a month to see its report and all its transactions.</p><div class="scroll"><table><thead><tr><th>Month</th><th>Amount</th><th>Spent</th><th>Left</th>${groups.map(g => `<th>${dot(g.color)}${esc(g.name)}</th>`).join('')}</tr></thead>
+<tbody>${months.map((m, i) => { const M = Ms[i]; return `<tr><th scope="row"><button type="button" data-do="openmonth" data-v="${m}">${date(m + '-01', { month: 'long' })}</button></th><td>${num(M.amount)}</td><td>${num(M.spent)}</td>${left(M)}${groups.map(g => `<td>${num(inG(m, g.name))}</td>`).join('')}</tr>`; }).join('')}</tbody>
+<tfoot><tr><th>Total</th><td>${num(tot('amount'))}</td><td>${num(spent)}</td>${left({ amount: tot('amount'), spent, left: tot('left') })}${groups.map(g => `<td>${num(g.spent)}</td>`).join('')}</tr></tfoot></table></div></section>` : ''}
+<div class="two"><section><h2>Where it was spent</h2>${groups.map(g => `<button type="button" class="row" data-do="opengroup" data-v="${esc(g.name)}"><span class="main"><span>${dot(g.color)}${esc(g.name)}</span><small>${plural(g.n, 'transaction', 'transactions')}</small></span><span class="amt">${fmt(g.spent)}<small>${spent ? Math.round(g.spent / spent * 100) : 0}%</small></span></button>`).join('')}<p class="ends"><span>Total spent in ${name}</span><strong>${rs(spent)}</strong></p></section>
+<section><h2>By category</h2>${rows.length ? byCategory(rows, yr ? 'none' : 'showcat') : empty('Nothing spent in ' + name + '.')}</section></div>
+${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${rows.length ? listed(rows) : empty('No expenses in this month.')}</section>`}`];
+  },
+  settings() {
+    const set = (title, note, body, add = '') => `<section><div class="head"><div><h2>${title}</h2>${note ? `<p class="mute">${note}</p>` : ''}</div>${add}</div>${body}</section>`, chips = l => `<div class="chips">${l.join('')}</div>`, plus = (act) => btn(icon('plus') + 'Add', act, '', 'chip');
+    return ['<div class="month"><h1>Settings</h1></div>', `<div class="two"><div>
+${set('Accounts', 'Where your money is.', chips(store.accounts.map(a => btn(named(a), 'account', `data-v="${esc(a.name)}"`, 'chip'))), plus('account'))}
+${set('Groups', 'Who or what the expense was for.', chips(store.groups.map(g => btn(dot(g.color) + esc(g.name), 'group', `data-v="${esc(g.name)}"`, 'chip'))), plus('group'))}
+${set('Categories', 'The same list for every group.', chips(store.data.Categories.map(c => btn(named(c), 'category', `data-id="${esc(c.id)}"`, 'chip'))), plus('category'))}
+${set('Icon style', 'How category and account icons look.', `<div class="looks" role="radiogroup" aria-label="Icon style">${Object.entries(STYLES).map(([k, n]) => `<label><input type="radio" name="icons" id="s-icons-${k}" value="${k}" ${k === iconStyle() ? 'checked' : ''}><span><span class="show">${store.data.Categories.slice(0, 4).map(c => face(c.icon, c.color, k)).join('')}</span>${n}</span></label>`).join('')}</div>`)}</div><div>
+${set('Theme', '', seg('theme', [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], store.setting('theme')))}
+${set('Google Sheets', signedIn() ? `Signed in as ${esc(store.email)}.` : CONFIG.clientId ? 'Sign in to keep the same record on your phone and PC. It goes into a sheet in your own Google Drive.' : 'Not set up yet. Your record is only in this browser, so download a backup now and then.', signedIn() ? `<div class="chips">${store.p.sheetId ? `<a class="chip" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(store.p.sheetId)}" target="_blank" rel="noopener">Open the sheet</a>` : ''}${btn('Switch account', 'signin', '', 'chip')}${btn('Sign out', 'signout', '', 'chip')}</div>` : CONFIG.clientId ? btn('Sign in with Google', 'signin', '', 'btn') : '')}
+${set('Backup', 'A file with everything you have recorded.', `<div class="chips">${btn('Download backup', 'backup', '', 'chip')}${btn('Restore from file', 'pickfile', '', 'chip')}</div>`)}</div></div>`];
+  },
+};
+function render() {
+  const a = document.activeElement, id = a?.closest('#app') && a.id, pos = id && a.matches('input[type=text]') ? [a.selectionStart, a.selectionEnd] : null, [head, body] = views[page]();
+  $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Daily Expenses Tracker</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
+<main><header>${head}<button type="button" id="status" data-do="status"></button></header>
+${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
+<button type="button" class="fab" data-do="add" aria-label="Add expense">${icon('plus')}</button>`;
+  paintStatus(); theme();
+  const e = id && document.getElementById(id); if (e) { e.focus({ preventScroll: true }); if (pos) e.setSelectionRange(...pos); }
+}
+
+/* ---------- dialogs ---------- */
+// `ed` is the expense being written. `after` brings it back when a new account, group or category was added on the way.
+let onSave, ed = null, after = null;
+function open(html, save, state = null) {
+  const d = $('#dlg'); onSave = save; ed = state; d.className = state ? 'wide' : '';
+  d.innerHTML = `<form autocomplete="off" novalidate>${html}</form>`;
+  if (!d.open) d.showModal(); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
+}
+function closeDlg(made) { const f = after; after = null; if (f) f(made); else { ed = null; $('#dlg').close(); } return true; }
+const acts = (label, left = '') => `<div class="acts"><p class="err" role="alert"></p>${left ? `<span class="left">${left}</span>` : ''}${btn('Cancel', 'close')}<button class="btn">${label}</button></div>`;
+const del = (act, id) => btn('Delete', act, `data-id="${esc(id)}"`, 'btn danger');
+const field = (label, html, cls = '') => `<label class="${cls}">${label}${html}</label>`;
+const text = (name, value, more = '') => `<input type="text" name="${name}" value="${esc(value)}" ${more}>`;
+const last = (k, list) => { const v = LS.getItem('daily:' + k); return list.some(x => x.name === v) ? v : ''; };
+
+function newEntry() {
+  const at = k => page === 'detail' && detail.k === k && detail.v; after = null;
+  entryDialog({ date: now, title: '', category: '', group: at('group') || last('group', store.groups), account: at('account') || last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '' });
+}
+// Everything about one expense in one window.
+function entryDialog(v) {
+  const cats = [...store.data.Categories]; if (v.category && !cats.some(c => c.name === v.category)) cats.push(store.category(v.category));
+  const add = (k, what) => btn(icon('plus') + 'New', 'newin', `data-v="${k}" aria-label="New ${k}"`, 'newpill');
+  open(`<h2>${v.id ? 'Edit' : 'Add'} expense</h2>
+<div class="pair top">${field('Amount (PKR)', text('amount', v.amount, 'inputmode="decimal" placeholder="0" autofocus'), 'big')}${field('What is it?', text('title', v.title, 'maxlength="80" placeholder="Milk, petrol" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list"'), 'big')}<div id="sugg" role="listbox" aria-label="Earlier items" hidden></div></div>
+<fieldset><legend>Spent on</legend><div class="pills">${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${add('group')}</div></fieldset>
+<fieldset><legend>Paid from</legend><div class="pills">${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${add('account')}</div></fieldset>
+<fieldset><legend>Category</legend><div class="pills small">${cats.map(c => pill('radio', 'category', c.name, named(c), c.name === v.category)).join('')}${add('category')}</div></fieldset>
+<div class="pair"><fieldset><legend>Date</legend><div class="when">${btn('Today', 'when', 'data-v="0"', 'chip')}${btn('Yesterday', 'when', 'data-v="1"', 'chip')}<input type="date" name="date" aria-label="Date" value="${esc(v.date)}"></div></fieldset>${field('Note (optional)', text('note', v.note, 'maxlength="300"'))}</div>
+${acts('Save', v.id ? del('delete', v.id) : '')}`, () => {
+    const amount = parseAmount(v.amount);
+    if (!(amount > 0)) return 'Enter an amount, for example 1500.';
+    if (!v.category) return 'Choose a category.';
+    if (!v.group) return 'Choose what it was spent on, for example Personal or Home.';
+    if (!v.account) return 'Choose an account.';
+    if (!v.date) return 'Choose a date.';
+    const row = { date: v.date, title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, note: v.note.trim(), id: v.id || uid() }, s = store;
+    if (!v.id) { LS.setItem('daily:account', row.account); LS.setItem('daily:group', row.group); }
+    if (!change([{ op: 'put', table: 'Entries', row }])) return 'Not saved.';
+    v.id ? toast('Saved') : toast(`${rs(amount)} added to ${row.group}${row.date === now ? '' : ', ' + dName(row.date)}`, () => { if (s === store) change([{ op: 'del', table: 'Entries', row: { id: row.id } }]); });
+  }, v);
+}
+// The amount an account starts a month with. It belongs to that month only and is not a transaction.
+function amountDialog(name) {
+  const m = month, last = shiftMonth(m, -1), was = store.monthly(last).list.find(a => a.name === name), full = date(last + '-01', { month: 'long' });
+  open(`<h2>${esc(name)}, ${mName(m)}</h2>${field('Amount for this month (PKR)', text('amount', store.amountFor(m, name) || '', 'inputmode="decimal" placeholder="0" autofocus'), 'big')}
+${was?.amount ? `<p class="mute">${full} had ${fmt(was.amount)}, and ${was.left < 0 ? `went over by ${fmt(-was.left)}` : `${fmt(was.left)} was left`}.</p>` : ''}<p class="mute">Only for ${mName(m)}. What you spend in this month comes off it.</p>${acts('Save')}`, f => {
+    const raw = f.get('amount').trim(), n = raw ? parseAmount(raw) : 0; if (Number.isNaN(n)) return 'Enter the amount as a number.';
+    if (change([store.amountOp(m, name, n)])) toast('Saved');
+  });
+  $('#dlg [name=amount]').select();
+}
+const cleanName = s => String(s).replace(/\|/g, ' ').trim();
+const iconPicker = v => `<fieldset><legend>Icon</legend><div class="icons ${iconStyle()}" style="--c:${esc(v.color || '#2a7f74')}">${[...new Set([v.icon, ...Object.keys(ICONS)])].map(i => `<label title="${esc(ICONS[i]?.[0] || i)}"><input type="radio" name="icon" value="${esc(i)}" aria-label="${esc(ICONS[i]?.[0] || i)}" ${i === v.icon ? 'checked' : ''}><span>${glyph(i)}</span></label>`).join('')}</div></fieldset>`;
+const nameField = v => field('Name', text('name', v.name, 'maxlength="40" autofocus'));
+// Items written before, shown under the title while typing. Picking one also picks its category.
+let sugg = [], at = -1;
+function showSugg(list) {
+  const b = $('#sugg'), i = $('#dlg [name=title]'); if (!b) return; sugg = list; at = -1; b.hidden = !list.length; i.setAttribute('aria-expanded', !!list.length); i.removeAttribute('aria-activedescendant');
+  b.innerHTML = list.map((x, n) => { const c = store.category(x.category); return `<button type="button" tabindex="-1" role="option" id="sg-${n}" data-do="usetitle" data-v="${n}">${face(c.icon, c.color)}<span class="main">${esc(x.title)}<small>${esc(c.name)}</small></span></button>`; }).join('');
+}
+function setCategory(name) { const r = [...document.querySelectorAll('#dlg [name=category]')].find(x => x.value === name); if (r) { r.checked = true; ed.category = name; } }
+function useTitle(x) { const i = $('#dlg [name=title]'); i.value = ed.title = x.title; setCategory(x.category); showSugg([]); $('#dlg .err').textContent = ''; }
+document.addEventListener('keydown', e => {
+  if (!sugg.length || e.target.name !== 'title') return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = (at + (e.key === 'ArrowDown' ? 1 : -1) + sugg.length) % sugg.length; [...$('#sugg').children].forEach((b, n) => b.setAttribute('aria-selected', n === at)); e.target.setAttribute('aria-activedescendant', 'sg-' + at); }
+  else if (e.key === 'Enter' && at >= 0) useTitle(sugg[at]); else if (e.key === 'Escape') showSugg([]); else return;
+  e.preventDefault();
+});
+document.addEventListener('mousedown', e => { if (e.target.closest('#sugg')) e.preventDefault(); }); // keeps the cursor in the title
+document.addEventListener('focusout', e => { if (e.target.name === 'title' && e.target.closest('#dlg')) showSugg([]); });
+const swatches = v => `<fieldset><legend>Colour</legend><div class="swatches">${[...new Set(['#1c9a38', '#3d5bd6', '#c23a33', ...COLORS, v])].map((x, i) => `<label style="--c:${esc(x)}"><input type="radio" name="color" value="${esc(x)}" aria-label="Colour ${i + 1}" ${x === v ? 'checked' : ''}><i></i></label>`).join('')}</div></fieldset>`;
+// Keeps filters and the open page pointing at something that was renamed.
+function renamed(k, was, name) {
+  if (!was) return; F[k + 's'] = F[k + 's'].map(x => x === was ? name : x);
+  if (page === 'detail' && detail.k === k && detail.v === was) { history.replaceState(history.state, '', `#${k}/${encodeURIComponent(name)}`); detail.v = name; }
+}
+function accountDialog(a) {
+  const v = a || { name: '', icon: 'bank' };
+  open(`<h2>${a ? 'Edit' : 'New'} account</h2>${nameField(v)}${iconPicker(v)}${a ? '' : field(`Amount for ${mName(month)} (PKR)`, text('opening', '', 'inputmode="decimal" placeholder="0"'))}${acts('Save', a?.id ? del('rmaccount', a.id) : '')}`, f => {
+    const name = cleanName(f.get('name')), raw = a ? '' : f.get('opening').trim(), amount = raw ? parseAmount(raw) : 0;
+    if (!name) return 'Enter a name.';
+    if (store.accounts.some(x => x.name !== a?.name && same(x.name, name))) return 'There is already an account with this name.';
+    if (Number.isNaN(amount)) return 'Enter the amount as a number.';
+    renamed('account', a?.name, name);
+    change([...store.renameOps('Accounts', { name, icon: f.get('icon') || 'bank', id: a?.id || uid() }, a?.name), ...(amount ? [store.amountOp(month, name, amount)] : [])]);
+    return closeDlg(name);
+  });
+}
+function groupDialog(g) {
+  const v = g || { name: '', color: COLORS[(store.groups.length + 1) % COLORS.length] };
+  open(`<h2>${g ? 'Edit' : 'New'} group</h2>${field('Name', text('name', v.name, 'maxlength="40" autofocus placeholder="For example Office"'))}${swatches(v.color)}${acts('Save', g?.id ? del('rmgroup', g.id) : '')}`, f => {
+    const name = cleanName(f.get('name')); if (!name) return 'Enter a name.';
+    if (store.groups.some(x => x.name !== g?.name && same(x.name, name))) return 'There is already a group with this name.';
+    renamed('group', g?.name, name);
+    change(store.renameOps('Groups', { name, color: f.get('color'), id: g?.id || uid() }, g?.name));
+    return closeDlg(name);
+  });
+}
+function categoryDialog(c) {
+  const v = c || { name: '', icon: 'tag', color: COLORS[store.data.Categories.length % COLORS.length] };
+  open(`<h2>${c ? 'Edit' : 'New'} category</h2>${nameField(v)}${swatches(v.color)}${iconPicker(v)}${acts('Save', c ? del('rmcategory', c.id) : '')}`, f => {
+    const name = cleanName(f.get('name')); if (!name) return 'Enter a name.';
+    if (store.data.Categories.some(x => x.id !== c?.id && same(x.name, name))) return 'There is already a category with this name.';
+    if (c && F.category === c.name) F.category = name;
+    change(store.renameOps('Categories', { name, icon: f.get('icon') || 'tag', color: f.get('color'), id: c?.id || uid() }, c?.name));
+    return closeDlg(name);
+  });
+}
+// The month or year shown on the Summary page, and a file for it.
+const period = () => by === 'Year' ? { y: month.slice(0, 4) } : { m: month };
+function download(bytes, ext, type) {
+  const name = `Daily Expenses Tracker - ${by === 'Year' ? month.slice(0, 4) : mName(month)}.${ext}`, a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(`${name} downloaded`);
+}
+function saveCopy(name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(store.data, null, 1)], { type: 'application/json' }));
+  a.download = `${name}-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function restoreDialog(file) {
+  const b = readBackup(await file.text());
+  if (!b) return toast('That is not a Daily Expenses Tracker backup file.');
+  const l = newest(b.data.Entries), d = x => date(x.date, { day: 'numeric', month: 'short', year: 'numeric' });
+  open(`<h2>Restore this backup?</h2><p>${plural(l.length, 'transaction', 'transactions')}${l.length ? `, from ${d(l.at(-1))} to ${d(l[0])}` : ''}.${b.bad ? ` ${plural(b.bad, 'damaged row', 'damaged rows')} will be skipped.` : ''}</p>
+<div class="choice"><label><input type="radio" name="how" value="keep" checked><span>Bring back what is in the file<small>Transactions added since the backup stay.</small></span></label><label><input type="radio" name="how" value="all"><span>Replace everything<small>Transactions that are not in the file are deleted. A copy of what you have now is downloaded first.</small></span></label></div>${acts('Restore')}`, f => {
+    const all = f.get('how') === 'all';
+    if (all) { if (!confirm('Delete everything that is not in this file?')) return 'Nothing was changed.'; saveCopy('daily-expenses-tracker-before-restore'); }
+    try { restore(store, b.data, all); } catch { store.load(); return 'Not restored: this browser’s storage is full.'; }
+    render(); later(); toast('Backup restored');
+  });
+}
+function toast(words, undo) {
+  const e = $('#toast'), hide = () => e.matches(':popover-open') && e.hidePopover(); e.textContent = words;
+  if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = () => { undo(); hide(); }; e.append(b); }
+  hide(); e.showPopover(); clearTimeout(toastT); toastT = setTimeout(hide, undo ? 7000 : 3500);
+}
+function remove(table, id, words, more = []) {
+  const row = find(table, id), s = store; after = null; closeDlg(); if (!row) return;
+  const gone = [[table, row], ...more];
+  if (change(gone.map(([t, r]) => ({ op: 'del', table: t, row: { id: r.id } })))) toast(words, () => { if (s === store) change(gone.map(([t, r]) => ({ op: 'put', table: t, row: r }))); });
+}
+// Accounts and groups that transactions still use are not deleted, so no amount goes missing from the totals.
+function removeNamed(table, id, word) {
+  const x = find(table, id), n = x && store.uses(table, x.name); if (!x) return;
+  if (n) { $('#dlg .err').textContent = `${plural(n, 'transaction uses', 'transactions use')} this ${word}, so it cannot be deleted. You can rename it.`; return; }
+  if (store.data[table].length < 2) { $('#dlg .err').textContent = `Keep at least one ${word}.`; return; }
+  F[word + 's'] = F[word + 's'].filter(y => y !== x.name);
+  remove(table, id, `${x.name} deleted`, table === 'Accounts' ? store.data.Amounts.filter(r => r.account === x.name).map(r => ['Amounts', r]) : []); if (page === 'detail') go('home');
+}
+
+/* ---------- actions ---------- */
+const theme = () => { document.documentElement.style.colorScheme = store.setting('theme'); };
+const find = (t, id) => store.data[t].find(r => r.id === id);
+const act = {
+  add: () => newEntry(), edit: d => { const r = find('Entries', d.id); if (r) { after = null; entryDialog({ ...r }); } },
+  usetitle: d => useTitle(sugg[d.v]),
+  when: d => { $('#dlg [name=date]').value = ed.date = shiftDay(now, -d.v); },
+  // Add an account, group or category from inside an expense, then come back with it chosen.
+  newin: d => { const v = ed; after = made => { if (made) v[d.v] = made; entryDialog(v); }; ({ category: categoryDialog, group: groupDialog, account: accountDialog })[d.v](); },
+  delete: d => remove('Entries', d.id, 'Expense deleted'), rmcategory: d => remove('Categories', d.id, 'Category deleted. Its transactions are kept.'),
+  rmaccount: d => removeNamed('Accounts', d.id, 'account'), rmgroup: d => removeNamed('Groups', d.id, 'group'),
+  amount: d => amountDialog(d.v), account: d => accountDialog(d.v && store.accounts.find(a => a.name === d.v)), group: d => groupDialog(d.v && store.group(d.v)), category: d => categoryDialog(d.id && find('Categories', d.id)),
+  month: d => { month = shiftMonth(month, +d.v); limit = 200; render(); }, year: d => { month = shiftMonth(month, 12 * d.v); limit = 200; render(); }, today: () => { month = now.slice(0, 7); render(); },
+  openmonth: d => { month = d.v; by = 'Month'; limit = 200; render(); scrollTo(0, 0); }, opengroup: d => { go('group/' + encodeURIComponent(d.v)); detail.span = by; render(); }, cat: d => { detail.cat = detail.cat === d.v ? '' : d.v; render(); },
+  seeall: () => { F = blankF(); go('transactions'); }, showcat: d => { F = { ...blankF(), category: d.v }; go('transactions'); }, clear: () => { F = blankF(); render(); }, more: () => { limit += 200; render(); },
+  back: () => { if (history.state?.inApp) history.back(); else go('home'); },
+  close: () => closeDlg(), signin: () => signIn('choose'), signout: signOut,
+  status: () => !signedIn() ? signIn('choose') : !ready() ? signIn('hint') : runSync(),
+  recreate: () => { store.load(); store.p.sheetId = ''; store.save(); queueAll(store); status = statusErr = ''; runSync(); },
+  backup: () => saveCopy('daily-expenses-tracker'),
+  pdf: () => download(pdf(store.data, period()), 'pdf', 'application/pdf'), xlsx: () => download(xlsx(store.data, period()), 'xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+  pickfile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && restoreDialog(i.files[0]); i.click(); },
+};
+function show() { route(); limit = 200; render(); scrollTo(0, 0); }
+function go(p) { history.pushState({ inApp: true }, '', '#' + p); show(); }
+addEventListener('popstate', () => { after = null; if ($('#dlg').open) closeDlg(); show(); });
+
+document.addEventListener('click', e => { const b = e.target.closest('[data-do],[data-go]'); if (b) b.dataset.go ? go(b.dataset.go) : act[b.dataset.do](b.dataset); });
+document.addEventListener('submit', e => { e.preventDefault(); const r = onSave?.(new FormData(e.target)); if (typeof r === 'string') $('#dlg .err').textContent = r; else if (!r) closeDlg(); });
+$('#dlg').addEventListener('cancel', e => { if (after) { e.preventDefault(); closeDlg(); } });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.f === 'q') { F.q = t.value; limit = 200; return render(); }
+  if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed) ed[t.name] = t.value;
+    if (ed && t.name === 'category') ed.picked = true;
+    if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
+    if (t.name === 'color') $('#dlg .icons')?.style.setProperty('--c', t.value); }
+});
+document.addEventListener('change', e => {
+  const t = e.target, d = t.dataset;
+  if (d.all) { F[d.all] = []; limit = 200; return render(); }
+  if (d.tick) { F[d.tick] = t.checked ? [...F[d.tick], t.value] : F[d.tick].filter(x => x !== t.value); limit = 200; return render(); }
+  if (d.f && d.f !== 'q') { F[d.f] = t.value; limit = 200; render(); }
+  if (t.name === 'span') { detail.span = t.value; detail.cat = ''; render(); }
+  if (t.name === 'by') { by = t.value; limit = 200; render(); }
+  if (t.name === 'icons') change([store.settingOp('look', t.value === 'color' ? '' : t.value)]);
+  if (t.name === 'theme') change([store.settingOp('theme', t.value)]);
+});
+addEventListener('storage', e => { if (e.key === P + store.email) { store.load(); if (!typing()) render(); } });
+addEventListener('online', runSync); addEventListener('offline', paintStatus);
+
+// Google's pass lasts an hour. Renew it without a tap when the app is opened; try once, then show "Tap to reconnect".
+function renew() {
+  if (!CONFIG.clientId || !signedIn() || ready() || !navigator.onLine || $('#dlg').open || typing()) return false;
+  if (Date.now() - Number(sessionStorage.getItem('daily:tried') || 0) < 10 * 60e3) return false;
+  sessionStorage.setItem('daily:tried', Date.now()); signIn('silent'); return true;
+}
+// Left open past midnight: move on to the new day.
+function newDay() { const t = today(); if (t === now) return; if (isNow()) month = t.slice(0, 7); now = t; if (!typing()) render(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; newDay(); if (!renew()) runSync(); });
+setInterval(() => { if (!document.hidden) { newDay(); runSync(); } }, 60e3);
+
+for (const [k, old] of [['theme', 'daily:theme'], ['look', 'daily:look']]) { const v = LS.getItem(old); if (v !== null) { if (v && !store.setting(k) && !(k === 'look' && v === 'color')) store.apply([store.settingOp(k, v)]); LS.removeItem(old); } }
+theme();
+await finishSignIn();
+route(); render();
+if (!renew()) runSync();
+if ('serviceWorker' in navigator && !CONFIG.mock) navigator.serviceWorker.register('sw.js').catch(() => {});
