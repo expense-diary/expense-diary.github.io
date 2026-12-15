@@ -106,7 +106,7 @@ function change(ops) {
 /* ---------- pieces ---------- */
 const PATHS = {
   home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 // Three looks for the same icons, chosen in Settings and kept on this device.
@@ -238,6 +238,19 @@ function newEntry() {
   const at = k => page === 'detail' && detail.k === k && detail.v; after = null;
   entryDialog({ date: now, title: '', category: '', group: at('group') || last('group', store.groups), account: at('account') || last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '' });
 }
+// The date of an expense: quick buttons, and a month calendar that opens below them.
+function dateBlock(v) {
+  const quick = [['Today', now], ['Yesterday', shiftDay(now, -1)]];
+  let cal = '';
+  if (v.calOpen) {
+    const m = v.calMonth, [from, to] = store.period('Monthly', m + '-01'), start = store.period('Weekly', from)[0], days = [], used = new Set(store.range(from, to).map(r => r.date));
+    for (let d = start; d <= to || days.length % 7; d = shiftDay(d, 1)) days.push(d);
+    cal = `<div class="calpick" role="group" aria-label="Choose a date"><div class="calhead">${btn(icon('left'), 'calm', 'data-v="-1" aria-label="Previous month"', 'ib')}<b>${mName(m)}</b>${btn(icon('right'), 'calm', 'data-v="1" aria-label="Next month"', 'ib')}</div>
+<div class="calgrid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="calday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''}" aria-pressed="${d === v.date}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div></div>`;
+  }
+  return `<fieldset id="datebox"><legend>Date</legend><div class="when">${quick.map(([n, d]) => btn(n, 'when', `data-v="${d}" aria-pressed="${v.date === d}"`, 'chip')).join('')}<button type="button" class="datebtn" data-do="cal" aria-expanded="${!!v.calOpen}">${icon('cal')}<span>${date(v.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>${icon('down')}</button></div>${cal}</fieldset>`;
+}
+const redate = () => { $('#datebox').outerHTML = dateBlock(ed); };
 // Everything about one expense in one window.
 function entryDialog(v) {
   const cats = [...store.data.Categories]; if (v.category && !cats.some(c => c.name === v.category)) cats.push(store.category(v.category));
@@ -247,7 +260,7 @@ function entryDialog(v) {
 <fieldset><legend>Spent on</legend><div class="pills">${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${add('group')}</div></fieldset>
 <fieldset><legend>Paid from</legend><div class="pills">${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${add('account')}</div></fieldset>
 <fieldset><legend>Category</legend><div class="pills small">${cats.map(c => pill('radio', 'category', c.name, named(c), c.name === v.category)).join('')}${add('category')}</div></fieldset>
-<div class="pair"><fieldset><legend>Date</legend><div class="when">${btn('Today', 'when', 'data-v="0"', 'chip')}${btn('Yesterday', 'when', 'data-v="1"', 'chip')}<input type="date" name="date" aria-label="Date" value="${esc(v.date)}"></div></fieldset>${field('Note (optional)', text('note', v.note, 'maxlength="300"'))}</div>
+${dateBlock(v)}${field('Note (optional)', text('note', v.note, 'maxlength="300"'))}
 ${acts('Save', v.id ? del('delete', v.id) : '')}`, () => {
     const amount = parseAmount(v.amount);
     if (!(amount > 0)) return 'Enter an amount, for example 1500.';
@@ -398,7 +411,10 @@ const act = {
   add: () => newEntry(), edit: d => { const r = find('Entries', d.id); if (r) { after = null; entryDialog({ ...r }); } },
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
-  when: d => { $('#dlg [name=date]').value = ed.date = shiftDay(now, -d.v); },
+  when: d => { ed.date = d.v; ed.calOpen = false; redate(); },
+  cal: () => { ed.calOpen = !ed.calOpen; ed.calMonth = ed.date.slice(0, 7); redate(); $('#dlg [data-do=cal]').focus(); if (ed.calOpen) $('.calpick').scrollIntoView({ block: 'nearest' }); },
+  calm: d => { ed.calMonth = shiftMonth(ed.calMonth, +d.v); redate(); $(`#dlg [data-do=calm][data-v="${d.v}"]`).focus(); },
+  calday: d => { ed.date = d.v; ed.calOpen = false; redate(); $('#dlg [data-do=cal]').focus(); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
   newin: d => { const v = ed; after = made => { if (made) v[d.v] = made; entryDialog(v); }; ({ category: categoryDialog, group: groupDialog, account: accountDialog })[d.v](); },
   delete: d => remove('Entries', d.id, 'Expense deleted'), rmcategory: d => remove('Categories', d.id, 'Category deleted. Its transactions are kept.'),
