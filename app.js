@@ -106,7 +106,7 @@ function change(ops) {
 /* ---------- pieces ---------- */
 const PATHS = {
   home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 // Three looks for the same icons, chosen in Settings and kept on this device.
@@ -197,7 +197,7 @@ ${yr ? `<section><h2>Month by month${tip('table')}</h2><p class="mute">Press a m
 ${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${rows.length ? listed(rows) : empty('No expenses in this month.')}</section>`}`];
   },
   settings() {
-    const KEYS = { Accounts: 'setaccounts', Groups: 'setgroups', Categories: 'setcats', 'Icon style': 'look', Theme: 'theme', 'Google Sheets': 'sheets', Backup: 'backup' };
+    const KEYS = { Accounts: 'setaccounts', Groups: 'setgroups', Categories: 'setcats', 'Icon style': 'look', Theme: 'theme', Notifications: 'notify', 'Google Sheets': 'sheets', Backup: 'backup' };
     const set = (title, note, body, add = '') => `<section><div class="head"><div><h2>${title}${KEYS[title] ? tip(KEYS[title]) : ''}</h2>${note ? `<p class="mute">${note}</p>` : ''}</div>${add}</div>${body}</section>`, chips = l => `<div class="chips">${l.join('')}</div>`, plus = (act) => btn(icon('plus') + 'Add', act, '', 'chip');
     return ['<div class="month"><h1>Settings</h1></div>', `<div class="two"><div>
 ${set('Accounts', 'Where your money is.', chips(store.accounts.map(a => btn(named(a), 'account', `data-v="${esc(a.name)}"`, 'chip'))), plus('account'))}
@@ -205,6 +205,7 @@ ${set('Groups', 'Who or what the expense was for.', chips(store.groups.map(g => 
 ${set('Categories', 'The same list for every group.', chips(store.data.Categories.map(c => btn(named(c), 'category', `data-id="${esc(c.id)}"`, 'chip'))), plus('category'))}
 ${set('Icon style', 'How category and account icons look.', `<div class="looks" role="radiogroup" aria-label="Icon style">${Object.entries(STYLES).map(([k, n]) => `<label><input type="radio" name="icons" id="s-icons-${k}" value="${k}" ${k === iconStyle() ? 'checked' : ''}><span><span class="show">${store.data.Categories.slice(0, 4).map(c => face(c.icon, c.color, k)).join('')}</span>${n}</span></label>`).join('')}</div>`)}</div><div>
 ${set('Theme', '', seg('theme', [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], store.setting('theme')))}
+${set('Notifications', 'Shown at the bottom right while the app is open.', `<div class="pills">${pill('checkbox', 'notify', 'notifyBudget', 'When 80% and all of the month’s amount is used', store.setting('notifyBudget') !== 'off', '', 'id="n-budget"')}${pill('checkbox', 'notify', 'notifyDaily', 'Evening reminder if nothing is added today (after 9 PM)', store.setting('notifyDaily') !== 'off', '', 'id="n-daily"')}</div>`)}
 ${set('Google Sheets', signedIn() ? `Signed in as ${esc(store.email)}.` : CONFIG.clientId ? 'Sign in to keep the same record on your phone and PC. It goes into a sheet in your own Google Drive.' : 'Not set up yet. Your record is only in this browser, so download a backup now and then.', signedIn() ? `<div class="chips">${store.p.sheetId ? `<a class="chip" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(store.p.sheetId)}" target="_blank" rel="noopener">Open the sheet</a>` : ''}${btn('Switch account', 'signin', '', 'chip')}${btn('Sign out', 'signout', '', 'chip')}</div>` : CONFIG.clientId ? btn('Sign in with Google', 'signin', '', 'btn') : '')}
 ${set('Backup', 'A file with everything you have recorded. <a href="privacy.html">Privacy</a>', `<div class="chips">${btn('Download backup', 'backup', '', 'chip')}${btn('Restore from file', 'pickfile', '', 'chip')}</div>`)}</div></div>`];
   },
@@ -215,7 +216,7 @@ function render() {
 <main><header>${head}<button type="button" id="status" data-do="status"></button></header>
 ${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
 <button type="button" class="fab" data-do="add" aria-label="Add expense">${icon('plus')}</button>`;
-  paintStatus(); theme();
+  paintStatus(); theme(); notices();
   const e = id && document.getElementById(id); if (e) { e.focus({ preventScroll: true }); if (pos) e.setSelectionRange(...pos); }
 }
 
@@ -471,6 +472,7 @@ document.addEventListener('change', e => {
   if (t.name === 'by') { by = t.value; limit = 200; render(); }
   if (t.name === 'icons') change([store.settingOp('look', t.value === 'color' ? '' : t.value)]);
   if (t.name === 'theme') change([store.settingOp('theme', t.value)]);
+  if (t.name === 'notify') change([store.settingOp(t.value, t.checked ? '' : 'off')]);
 });
 addEventListener('storage', e => { if (e.key === P + store.email) { store.load(); if (!typing()) render(); } });
 addEventListener('online', runSync); addEventListener('offline', paintStatus);
@@ -481,10 +483,32 @@ function renew() {
   if (Date.now() - Number(sessionStorage.getItem('daily:tried') || 0) < 10 * 60e3) return false;
   sessionStorage.setItem('daily:tried', Date.now()); signIn('silent'); return true;
 }
+/* ---------- notifications inside the page, at the bottom right ---------- */
+// Each one shows once on this device: a budget step once a month, the evening reminder once a day.
+function notices() {
+  if (document.hidden) return;
+  const shown = JSON.parse(LS.getItem('daily:shown') || '{}'), m = now.slice(0, 7), M = store.monthly(m), fresh = [];
+  if (store.setting('notifyBudget') !== 'off' && M.amount > 0) {
+    const step = M.spent >= M.amount ? 100 : M.spent >= M.amount * .8 ? 80 : 0, key = `b:${m}:${step}`;
+    if (step && !shown[key]) {
+      shown[`b:${m}:80`] = 1;
+      fresh.push([key, step === 100 ? 'over' : 'warn', step === 100 ? `${mName(m)}’s amount is used up` : `80% of ${mName(m)}’s amount is used`,
+        step === 100 ? `You have spent ${rs(M.spent)} of ${rs(M.amount)}${M.left < 0 ? `, ${rs(-M.left)} over` : ''}.` : `${rs(M.left)} is left for the rest of the month.`, 'See summary', 'data-go="summary"']);
+    }
+  }
+  if (store.setting('notifyDaily') !== 'off' && new Date().getHours() >= 21 && !store.range(now, now).length && !shown['d:' + now])
+    fresh.push(['d:' + now, 'remind', 'Today’s expenses', 'Nothing is recorded for today yet. Did you spend anything?', 'Add expense', 'data-do="add"']);
+  if (!fresh.length) return;
+  for (const [k] of fresh) shown[k] = 1;
+  LS.setItem('daily:shown', JSON.stringify(Object.fromEntries(Object.entries(shown).slice(-60))));
+  let box = $('#notes'); if (!box) { box = document.createElement('div'); box.id = 'notes'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.append(box); }
+  for (const [, kind, title, words, label, to] of fresh) box.insertAdjacentHTML('beforeend', `<div class="notecard ${kind}"><span class="noteicon">${icon(kind === 'remind' ? 'bell' : 'alert')}</span><div><b>${esc(title)}</b><p>${esc(words)}</p><button type="button" class="chip" ${to}>${label}</button></div><button type="button" class="noteclose" aria-label="Close">${icon('x')}</button></div>`);
+}
+document.addEventListener('click', e => { const c = e.target.closest('.notecard'); if (c && e.target.closest('button')) c.remove(); });
 // Left open past midnight: move on to the new day.
 function newDay() { const t = today(); if (t === now) return; if (isNow()) month = t.slice(0, 7); now = t; if (!typing()) render(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; newDay(); if (!renew()) runSync(); });
-setInterval(() => { if (!document.hidden) { newDay(); runSync(); } }, 60e3);
+setInterval(() => { if (!document.hidden) { newDay(); runSync(); notices(); } }, 60e3);
 
 for (const [k, old] of [['theme', 'daily:theme'], ['look', 'daily:look']]) { const v = LS.getItem(old); if (v !== null) { if (v && !store.setting(k) && !(k === 'look' && v === 'color')) store.apply([store.settingOp(k, v)]); LS.removeItem(old); } }
 theme();
