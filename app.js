@@ -74,7 +74,7 @@ async function runSync() {
   const s = store;
   try {
     const { bad } = await sync(s, new Google(token().t, CONFIG));
-    status = ''; statusErr = bad ? `${plural(bad, 'row', 'rows')} in your Google Sheet could not be read (check the date and amount). They were left untouched.` : '';
+    autoRepeat(); status = ''; statusErr = bad ? `${plural(bad, 'row', 'rows')} in your Google Sheet could not be read (check the date and amount). They were left untouched.` : '';
   } catch (e) {
     if (e.status === 401) LS.removeItem('daily:token');
     const quiet = e.status === 0 || e.status === 401;
@@ -106,7 +106,7 @@ function change(ops) {
 /* ---------- pieces ---------- */
 const PATHS = {
   home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 // Three looks for the same icons, chosen in Settings and kept on this device.
@@ -145,6 +145,13 @@ function byCategory(rows, act, on) {
 const ticks = (k, label, list, color) => `<fieldset><legend>${label}</legend><div class="pills">${pill('checkbox', k, '', 'All', !F[k].length, '', `id="t-${k}" data-all="${k}"`)}${list.map((x, i) => pill('checkbox', k, x.name, esc(x.name), F[k].includes(x.name), color(x), `id="t-${k}-${i}" data-tick="${k}"`)).join('')}</div></fieldset>`;
 const monthBar = (text = mName(month), step = 'month') => `<div class="month">${btn(icon('left'), step, 'data-v="-1" aria-label="Previous"', 'ib')}<h1>${text}</h1>${btn(icon('right'), step, 'data-v="1" aria-label="Next"', 'ib')}</div>${isNow() ? '' : btn('This month', 'today', '', 'chip')}`;
 
+const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+// Expenses that add themselves each month, with a bell to be reminded the day before.
+function repeatList() {
+  const l = [...store.data.Repeats].sort((a, b) => store.nextDue(a).localeCompare(store.nextDue(b)));
+  return `<section class="repeats"><div class="head"><h2>Repeating every month${tip('repeats')}</h2>${btn(icon('plus') + 'New', 'newrepeat', '', 'chip')}</div>
+${l.length ? l.map(r => { const c = store.category(r.category), on = r.remind === 'Yes'; return `<div class="row rrow"><button type="button" class="rmain" data-do="repeat" data-id="${esc(r.id)}">${face(c.icon, c.color)}<span class="main">${esc(r.title || c.name)}<small>Every month on the ${nth(r.day)} · next ${date(store.nextDue(r), { day: 'numeric', month: 'short' })}</small></span><span class="amt">${fmt(r.amount)}</span></button><button type="button" class="bell" data-do="bell" data-id="${esc(r.id)}" aria-pressed="${on}" aria-label="Remind me a day before ${esc(r.title || c.name)}" title="${on ? 'Reminder on' : 'Reminder off'}">${icon(on ? 'bell' : 'belloff')}</button></div>`; }).join('') : empty('Rent, fees or a subscription? Add it once and it is added by itself on its day every month.')}</section>`;
+}
 /* ---------- pages: each gives [header, body] ---------- */
 const views = {
   home() {
@@ -165,6 +172,7 @@ const views = {
     return [q ? '<div class="month"><h1>All months</h1></div>' : monthBar(), `<div class="two side"><section class="filters"><h2>Filters${tip('filters')}</h2>${ticks('accounts', 'Account', store.accounts, () => '')}${ticks('groups', 'Spent on', store.groups, g => g.color)}
 <label class="find"><span class="sr">Search</span>${icon('search')}<input type="text" id="f-q" data-f="q" placeholder="Search all months" value="${esc(F.q)}"></label>
 <select data-f="category" id="f-cat" aria-label="Category"><option value="">All categories</option>${cats.map(n => `<option value="${esc(n)}" ${n === F.category ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></section>
+${repeatList()}
 <section><div class="head"><div class="hero"><span class="mute">Spent${tip('list')}</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${on ? btn('Clear filters', 'clear', '', 'chip') : ''}</div>${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section></div>`];
   },
   // One group or one account.
@@ -197,16 +205,16 @@ ${yr ? `<section><h2>Month by month${tip('table')}</h2><p class="mute">Press a m
 ${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${rows.length ? listed(rows) : empty('No expenses in this month.')}</section>`}`];
   },
   settings() {
-    const KEYS = { Accounts: 'setaccounts', Groups: 'setgroups', Categories: 'setcats', 'Icon style': 'look', Theme: 'theme', Notifications: 'notify', 'Google Sheets': 'sheets', Backup: 'backup' };
+    const KEYS = { Accounts: 'setaccounts', Groups: 'setgroups', Categories: 'setcats', 'Icon style': 'look', Theme: 'theme', Notifications: 'notify', 'Repeating every month': 'repeats', 'Google Sheets': 'sheets', Backup: 'backup' };
     const set = (title, note, body, add = '') => `<section><div class="head"><div><h2>${title}${KEYS[title] ? tip(KEYS[title]) : ''}</h2>${note ? `<p class="mute">${note}</p>` : ''}</div>${add}</div>${body}</section>`, chips = l => `<div class="chips">${l.join('')}</div>`, plus = (act) => btn(icon('plus') + 'Add', act, '', 'chip');
-    return ['<div class="month"><h1>Settings</h1></div>', `<div class="two"><div>
+    return ['<div class="month"><h1>Settings</h1></div>', `${set('Google Sheets', signedIn() ? `Signed in as ${esc(store.email)}.` : CONFIG.clientId ? 'Sign in to keep the same record on your phone and PC. It goes into a sheet in your own Google Drive.' : 'Not set up yet. Your record is only in this browser, so download a backup now and then.', signedIn() ? `<div class="chips">${store.p.sheetId ? `<a class="chip" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(store.p.sheetId)}" target="_blank" rel="noopener">Open the sheet</a>` : ''}${btn('Switch account', 'signin', '', 'chip')}${btn('Sign out', 'signout', '', 'chip')}</div>` : CONFIG.clientId ? btn('Sign in with Google', 'signin', '', 'btn') : '')}
+<div class="two"><div>
 ${set('Accounts', 'Where your money is.', chips(store.accounts.map(a => btn(named(a), 'account', `data-v="${esc(a.name)}"`, 'chip'))), plus('account'))}
 ${set('Groups', 'Who or what the expense was for.', chips(store.groups.map(g => btn(dot(g.color) + esc(g.name), 'group', `data-v="${esc(g.name)}"`, 'chip'))), plus('group'))}
 ${set('Categories', 'The same list for every group.', chips(store.data.Categories.map(c => btn(named(c), 'category', `data-id="${esc(c.id)}"`, 'chip'))), plus('category'))}
 ${set('Icon style', 'How category and account icons look.', `<div class="looks" role="radiogroup" aria-label="Icon style">${Object.entries(STYLES).map(([k, n]) => `<label><input type="radio" name="icons" id="s-icons-${k}" value="${k}" ${k === iconStyle() ? 'checked' : ''}><span><span class="show">${store.data.Categories.slice(0, 4).map(c => face(c.icon, c.color, k)).join('')}</span>${n}</span></label>`).join('')}</div>`)}</div><div>
 ${set('Theme', '', seg('theme', [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], store.setting('theme')))}
 ${set('Notifications', 'Shown at the bottom right while the app is open.', `<div class="pills">${pill('checkbox', 'notify', 'notifyBudget', 'When 80% and all of the month’s amount is used', store.setting('notifyBudget') !== 'off', '', 'id="n-budget"')}${pill('checkbox', 'notify', 'notifyDaily', 'Evening reminder if nothing is added today (after 9 PM)', store.setting('notifyDaily') !== 'off', '', 'id="n-daily"')}</div>`)}
-${set('Google Sheets', signedIn() ? `Signed in as ${esc(store.email)}.` : CONFIG.clientId ? 'Sign in to keep the same record on your phone and PC. It goes into a sheet in your own Google Drive.' : 'Not set up yet. Your record is only in this browser, so download a backup now and then.', signedIn() ? `<div class="chips">${store.p.sheetId ? `<a class="chip" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(store.p.sheetId)}" target="_blank" rel="noopener">Open the sheet</a>` : ''}${btn('Switch account', 'signin', '', 'chip')}${btn('Sign out', 'signout', '', 'chip')}</div>` : CONFIG.clientId ? btn('Sign in with Google', 'signin', '', 'btn') : '')}
 ${set('Backup', 'A file with everything you have recorded. <a href="privacy.html">Privacy</a>', `<div class="chips">${btn('Download backup', 'backup', '', 'chip')}${btn('Restore from file', 'pickfile', '', 'chip')}</div>`)}</div></div>`];
   },
 };
@@ -268,23 +276,46 @@ function openCal(b) {
   p.querySelector('[aria-pressed=true]')?.focus();
 }
 const redate = () => { $('#datebox').outerHTML = dateBlock(ed); };
+// Day of the month and the bell, for a repeating expense.
+function repeatBlock(v) {
+  const next = store.nextDue({ ...v, day: +v.day });
+  return `<div class="pair"><label>Day of every month<select name="day">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${+v.day === i + 1 ? 'selected' : ''}>${nth(i + 1)}${i > 27 ? ' (or the month’s last day)' : ''}</option>`).join('')}</select></label>
+<p class="mute nextdue">Next: ${date(next, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</p></div>
+<div class="pills">${pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', v.remind, '', 'id="x-remind"')}</div>`;
+}
+function newRepeat() {
+  const day = +now.slice(8);
+  after = null; entryDialog({ kind: 'repeat', title: '', category: '', group: last('group', store.groups), account: last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '', day, start: now.slice(0, 7), last: '', remind: true });
+}
 // Everything about one expense in one window.
 function entryDialog(v) {
   const cats = [...store.data.Categories]; if (v.category && !cats.some(c => c.name === v.category)) cats.push(store.category(v.category));
   const add = (k, what) => btn(icon('plus') + 'New', 'newin', `data-v="${k}" aria-label="New ${k}"`, 'newpill');
-  open(`<h2>${v.id ? 'Edit' : 'Add'} expense${tip('entry')}</h2>
+  const rep = v.kind === 'repeat', from = !rep && v.id?.startsWith('rep-') && store.data.Repeats.find(r => v.id.startsWith(`rep-${r.id}-`));
+  open(`<h2>${rep ? (v.id ? 'Edit repeating expense' : 'New repeating expense') + tip('repeat') : (v.id ? 'Edit' : 'Add') + ' expense' + tip('entry')}</h2>${from ? `<p class="mute">Added by itself from the repeating expense “${esc(from.title || from.category)}”. Changing it here changes only this month.</p>` : ''}
 <div class="pair top">${field('Amount (PKR)', text('amount', v.amount, 'inputmode="decimal" placeholder="0" autofocus'), 'big')}${field('What is it?', text('title', v.title, 'maxlength="80" placeholder="Milk, petrol" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list"'), 'big')}<div id="sugg" role="listbox" aria-label="Earlier items" hidden></div></div>
 <fieldset><legend>Spent on</legend><div class="pills">${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${add('group')}</div></fieldset>
 <fieldset><legend>Paid from</legend><div class="pills">${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${add('account')}</div></fieldset>
 <fieldset><legend>Category</legend><div class="pills small">${cats.map(c => pill('radio', 'category', c.name, named(c), c.name === v.category)).join('')}${add('category')}</div></fieldset>
-${dateBlock(v)}${field('Note (optional)', text('note', v.note, 'maxlength="300"'))}
-${acts('Save', v.id ? del('delete', v.id) : '')}`, () => {
+${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills" id="repbox">${pill('checkbox', 'repeat', '1', icon('repeat') + 'Repeat every month on this date', v.repeat, '', 'id="x-repeat"')}${v.repeat ? pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', v.remind, '', 'id="x-remind"') : ''}</div>`)}${field('Note (optional)', text('note', v.note, 'maxlength="300"'))}
+${acts('Save', v.id ? del(rep ? 'rmrepeat' : 'delete', v.id) : '')}`, () => {
     const amount = parseAmount(v.amount);
     if (!(amount > 0)) return 'Enter an amount, for example 1500.';
     if (!v.category) return 'Choose a category.';
     if (!v.group) return 'Choose what it was spent on, for example Personal or Home.';
     if (!v.account) return 'Choose an account.';
+    if (rep) {
+      const row = { title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, day: +v.day, start: v.start, last: v.last || '', remind: v.remind ? 'Yes' : '', note: v.note.trim(), id: v.id || uid() };
+      if (!change([{ op: 'put', table: 'Repeats', row }])) return 'Not saved.';
+      toast(v.id ? 'Saved' : `Added. It will be added by itself on ${date(store.nextDue(row), { day: 'numeric', month: 'short' })}`); autoRepeat(); return;
+    }
     if (!v.date) return 'Choose a date.';
+    if (!v.id && v.repeat) {
+      // This month's expense is written now; the repeat carries on from next month.
+      const rid = uid(), m = v.date.slice(0, 7), r = { title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, day: +v.date.slice(8), start: m, last: m, remind: v.remind ? 'Yes' : '', note: v.note.trim(), id: rid };
+      if (!change([{ op: 'put', table: 'Repeats', row: r }, { op: 'put', table: 'Entries', row: { date: v.date, title: r.title, category: r.category, group: r.group, account: r.account, amount, note: r.note, id: `rep-${rid}-${m}` } }])) return 'Not saved.';
+      toast(`${rs(amount)} added. It repeats on the ${nth(r.day)} of every month.`); return;
+    }
     const row = { date: v.date, title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, note: v.note.trim(), id: v.id || uid() }, s = store;
     if (!v.id) { LS.setItem('daily:account', row.account); LS.setItem('daily:group', row.group); }
     if (!change([{ op: 'put', table: 'Entries', row }])) return 'Not saved.';
@@ -426,6 +457,10 @@ const theme = () => { document.documentElement.style.colorScheme = store.setting
 const find = (t, id) => store.data[t].find(r => r.id === id);
 const act = {
   add: () => newEntry(), edit: d => { const r = find('Entries', d.id); if (r) { after = null; entryDialog({ ...r }); } },
+  newrepeat: () => newRepeat(),
+  repeat: d => { const r = find('Repeats', d.id); if (r) { after = null; entryDialog({ ...r, kind: 'repeat', remind: r.remind === 'Yes' }); } },
+  bell: d => { const r = find('Repeats', d.id); if (r) { change([{ op: 'put', table: 'Repeats', row: { ...r, remind: r.remind === 'Yes' ? '' : 'Yes' } }]); toast(r.remind === 'Yes' ? 'Reminder off' : 'You will be reminded a day before'); } },
+  rmrepeat: d => remove('Repeats', d.id, 'Repeating expense stopped. Expenses already added stay.'),
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
   when: d => { ed.date = d.v; redate(); },
@@ -458,9 +493,12 @@ $('#dlg').addEventListener('cancel', e => { if (after) { e.preventDefault(); clo
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f === 'q') { F.q = t.value; limit = 200; return render(); }
-  if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed) ed[t.name] = t.value;
+  if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'category') ed.picked = true;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
+    if (ed && t.name === 'repeat') { ed.repeat = t.checked; ed.remind = t.checked; $('#repbox').outerHTML = `<div class="pills" id="repbox">${pill('checkbox', 'repeat', '1', icon('repeat') + 'Repeat every month on this date', ed.repeat, '', 'id="x-repeat"')}${ed.repeat ? pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', ed.remind, '', 'id="x-remind"') : ''}</div>`; $('#x-repeat').focus(); }
+    if (ed && t.name === 'remind') ed.remind = t.checked;
+    if (ed && t.name === 'day') { ed.day = +t.value; ed.start = store.dueIn({ day: ed.day }, now.slice(0, 7)) >= now || ed.last ? ed.start : shiftMonth(now.slice(0, 7), 1); $('.nextdue').textContent = 'Next: ' + date(store.nextDue({ ...ed, day: ed.day }), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
     if (t.name === 'color') $('#dlg .icons')?.style.setProperty('--c', t.value); }
 });
 document.addEventListener('change', e => {
@@ -483,6 +521,11 @@ function renew() {
   if (Date.now() - Number(sessionStorage.getItem('daily:tried') || 0) < 10 * 60e3) return false;
   sessionStorage.setItem('daily:tried', Date.now()); signIn('silent'); return true;
 }
+// Writes the repeating expenses whose day has come. Signed in, it waits for the first sync so the account's list is known.
+function autoRepeat() {
+  if (signedIn() && !store.p.lastSync) return;
+  const ops = store.repeatOps(now); if (ops.length) change(ops);
+}
 /* ---------- notifications inside the page, at the bottom right ---------- */
 // Each one shows once on this device: a budget step once a month, the evening reminder once a day.
 function notices() {
@@ -498,6 +541,10 @@ function notices() {
   }
   if (store.setting('notifyDaily') !== 'off' && new Date().getHours() >= 21 && !store.range(now, now).length && !shown['d:' + now])
     fresh.push(['d:' + now, 'remind', 'Today’s expenses', 'Nothing is recorded for today yet. Did you spend anything?', 'Add expense', 'data-do="add"']);
+  for (const r of store.data.Repeats) {
+    const d = store.nextDue(r), key = `r:${r.id}:${d}`;
+    if (r.remind === 'Yes' && d === shiftDay(now, 1) && !shown[key]) fresh.push([key, 'remind', `Tomorrow: ${r.title || r.category}`, `${rs(r.amount)} will be paid from ${r.account} tomorrow, ${date(d, { weekday: 'long', day: 'numeric', month: 'short' })}.`, 'See repeating', 'data-go="transactions"']);
+  }
   if (!fresh.length) return;
   for (const [k] of fresh) shown[k] = 1;
   LS.setItem('daily:shown', JSON.stringify(Object.fromEntries(Object.entries(shown).slice(-60))));
@@ -506,13 +553,13 @@ function notices() {
 }
 document.addEventListener('click', e => { const c = e.target.closest('.notecard'); if (c && e.target.closest('button')) c.remove(); });
 // Left open past midnight: move on to the new day.
-function newDay() { const t = today(); if (t === now) return; if (isNow()) month = t.slice(0, 7); now = t; if (!typing()) render(); }
+function newDay() { const t = today(); if (t === now) return; if (isNow()) month = t.slice(0, 7); now = t; autoRepeat(); if (!typing()) render(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; newDay(); if (!renew()) runSync(); });
 setInterval(() => { if (!document.hidden) { newDay(); runSync(); notices(); } }, 60e3);
 
 for (const [k, old] of [['theme', 'daily:theme'], ['look', 'daily:look']]) { const v = LS.getItem(old); if (v !== null) { if (v && !store.setting(k) && !(k === 'look' && v === 'color')) store.apply([store.settingOp(k, v)]); LS.removeItem(old); } }
 theme();
 await finishSignIn();
-route(); render();
+route(); render(); autoRepeat();
 if (!renew()) runSync();
 if ('serviceWorker' in navigator && !CONFIG.mock) navigator.serviceWorker.register('sw.js').catch(() => {});
