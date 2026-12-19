@@ -90,11 +90,17 @@ fieldset { border: 0; padding: 0; min-width: 0; } legend { font-size: 14px; colo
 .newpill { display: inline-flex; align-items: center; gap: 5px; min-height: 42px; padding: 7px 13px; border: 1.5px dashed var(--mute); border-radius: 10px; color: var(--brand); font-size: 15px; font-weight: 600; } .newpill svg { width: 15px; height: 15px; } .newpill:hover { background: var(--soft); }
 .seg { display: flex; background: var(--bg); border-radius: 11px; padding: 4px; } .seg label { position: relative; flex: 1; text-align: center; } .seg input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; } .seg span { display: block; padding: 7px 12px; border-radius: 8px; font-size: 15px; color: var(--ink); white-space: nowrap; } .seg :checked + span { background: var(--brand); color: var(--on); font-weight: 600; }
 .period { display: grid; gap: 8px; margin-bottom: 12px; } .period .chips { justify-content: flex-start; align-items: center; } .period .chips .info { margin: 0; } .period .seg { background: var(--card); }
-/* Transactions: one column on a phone with the list before the repeats; filters and repeats side by side on a tablet; on a PC both stand left of the list. */
-.txgrid { display: grid; gap: 14px; align-items: start; grid-template: "filters" "list" "repeats" / minmax(0, 1fr); margin-bottom: 14px; } .txgrid > section { margin: 0; } .txgrid > .filters { grid-area: filters; } .txgrid > .txlist { grid-area: list; } .txgrid > .repeats { grid-area: repeats; }
-@media (min-width: 700px) { .txgrid { grid-template: "filters repeats" "list list" / minmax(0, 1fr) minmax(0, 1fr); } }
-@media (min-width: 1080px) { .txgrid { grid-template: "filters list" auto "repeats list" 1fr / 350px minmax(0, 1fr); } }
-.filters { display: grid; gap: 14px; align-content: start; } .find { position: relative; } .find svg { position: absolute; left: 13px; top: 18px; } .find input { padding-left: 42px; }
+/* Transactions: the list first, the repeats below it; side by side on a PC. */
+.txgrid { display: grid; gap: 14px; align-items: start; grid-template-columns: minmax(0, 1fr); margin-bottom: 14px; } .txgrid > section { margin: 0; }
+@media (min-width: 1080px) { .txgrid { grid-template-columns: minmax(0, 1fr) 360px; } .torepeats { display: none !important; } }
+.tools { display: flex; gap: 8px; margin-bottom: 12px; } .tools .find { flex: 1; min-width: 0; } .tools .find input { margin: 0; } .tools .find svg { top: 13px; }
+.filterbtn { position: relative; width: 48px; height: 46px; display: grid; place-items: center; flex: none; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--brand); } .filterbtn:hover, .filterbtn[aria-expanded=true] { background: var(--soft); border-color: var(--brand); }
+.filterbtn i { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--brand); color: var(--on); font: 700 12px/20px inherit; font-style: normal; font-size: 12px; line-height: 20px; text-align: center; }
+.chips.on { align-items: center; margin-bottom: 12px; } .chip.active { background: var(--soft); } .chip.active svg { width: 13px; height: 13px; color: var(--mute); } .link { color: var(--brand); font-weight: 600; font-size: 14px; padding: 8px 6px; }
+#filterpop { position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: 88dvh; overflow: auto; border: 1px solid var(--line); border-radius: 20px 20px 0 0; background: var(--card); color: var(--ink); padding: 16px 18px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 10px 34px #0006; } #filterpop:popover-open { display: grid; gap: 16px; } #filterpop::backdrop { background: #0007; } #filterpop .head { margin: 0; }
+.fend { display: flex; gap: 8px; } .fend .btn:last-child { flex: 1; }
+@media (min-width: 640px) { #filterpop { inset: var(--top) var(--right) auto auto; width: 370px; max-height: calc(100dvh - 20px); border-radius: 16px; } #filterpop::backdrop { background: none; } }
+.find { position: relative; } .find svg { position: absolute; left: 13px; top: 18px; } .find input { padding-left: 42px; }
 
 /* report */
 .report .facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin-top: 4px; padding-top: 10px; } .report .facts b { font-size: clamp(19px, 5.6vw, 26px); font-weight: 650; letter-spacing: -.01em; } .report > .mute { margin-top: 10px; } .ok { color: var(--ok); }
