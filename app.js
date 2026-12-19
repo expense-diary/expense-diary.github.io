@@ -147,13 +147,12 @@ const monthBar = (text = mName(month), step = 'month') => `<div class="month">${
 
 // What the Transactions page lists: this month, or every month while something is typed in the search box.
 function shownRows() { const [from, to] = store.period('Monthly', month + '-01'); return store.search({ ...F, ...(!F.q.trim() && { from, to }) }); }
-const filterCount = () => F.accounts.length + F.groups.length + (F.category ? 1 : 0);
-// The filter choices, in a box of their own that opens from the filter icon. Every choice applies at once.
+// The categories to show, in a box of its own that opens from the filter icon. A choice applies at once.
 function filterHtml() {
   const cats = [...new Set([...store.data.Categories.map(c => c.name), ...store.data.Entries.map(r => r.category)])].filter(Boolean), n = shownRows().length;
-  return `<div class="head"><h2>Filters</h2><button type="button" class="ib" data-do="closefilters" aria-label="Close">${icon('x')}</button></div>${ticks('accounts', 'Account', store.accounts, () => '')}${ticks('groups', 'Spent on', store.groups, g => g.color)}
-<label>Category<select data-f="category" id="f-cat"><option value="">All categories</option>${cats.map(c => `<option value="${esc(c)}" ${c === F.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-<div class="fend">${filterCount() ? btn('Clear', 'clear') : ''}${btn(`Show ${plural(n, 'transaction', 'transactions')}`, 'closefilters', '', 'btn')}</div>`;
+  return `<div class="head"><h2>Category</h2><button type="button" class="ib" data-do="closefilters" aria-label="Close">${icon('x')}</button></div>
+<div class="pills small" role="radiogroup" aria-label="Category">${pill('radio', 'fcat', '', '<span class="named allcat">All categories</span>', !F.category, '', 'id="fc-all" data-f="category"')}${cats.map((c, i) => pill('radio', 'fcat', c, named(store.category(c)), c === F.category, '', `id="fc-${i}" data-f="category"`)).join('')}</div>
+<div class="fend">${btn(`Show ${plural(n, 'transaction', 'transactions')}`, 'closefilters', '', 'btn')}</div>`;
 }
 const filterPop = () => { const p = $('#filterpop'); return p?.matches(':popover-open') ? p : null; };
 let filterShut = 0;
@@ -161,14 +160,14 @@ function openFilters(b) {
   if (Date.now() - filterShut < 350) return; // the press that just closed it
   let p = $('#filterpop');
   if (!p) {
-    p = document.createElement('div'); p.id = 'filterpop'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Filters'); document.body.append(p);
+    p = document.createElement('div'); p.id = 'filterpop'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Filter by category'); document.body.append(p);
     p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { filterShut = Date.now(); $('#f-btn')?.setAttribute('aria-expanded', 'false'); } });
   }
   p.innerHTML = filterHtml(); p.showPopover(); b.setAttribute('aria-expanded', 'true');
   // On a phone the style sheet keeps it at the bottom of the screen; on wider screens it hangs from the icon.
   const r = b.getBoundingClientRect();
   p.style.setProperty('--right', Math.max(10, document.documentElement.clientWidth - r.right) + 'px'); p.style.setProperty('--top', Math.max(10, Math.min(r.bottom + 8, innerHeight - p.offsetHeight - 10)) + 'px');
-  p.querySelector('input')?.focus({ preventScroll: true });
+  (p.querySelector('input:checked') || p.querySelector('input'))?.focus({ preventScroll: true });
 }
 // After a choice the page is drawn again, so the open box is too; the choice just made keeps the focus.
 function paintFilters() { const p = filterPop(); if (!p) return; const id = p.contains(document.activeElement) && document.activeElement.id; p.innerHTML = filterHtml(); if (id) document.getElementById(id)?.focus({ preventScroll: true }); }
@@ -194,11 +193,11 @@ const views = {
 <section><h2>Spending by category${tip('bycat')}</h2>${all.length ? byCategory(all, 'showcat') : empty('Your categories appear here once you add an expense.')}</section></div>`];
   },
   transactions() {
-    const q = F.q.trim(), rows = shownRows(), n = filterCount(), on = q || n;
-    const off = (k, v, label, color) => `<button type="button" class="chip active" data-do="unfilter" data-k="${k}" data-v="${esc(v)}" aria-label="Remove the filter ${esc(label)}">${color ? dot(color) : ''}${esc(label)}${icon('x')}</button>`;
-    return [q ? '<div class="month"><h1>All months</h1></div>' : monthBar(), `<div class="txgrid"><section class="txlist"><div class="head"><div class="hero"><span class="mute">Spent${tip('list')}</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div></div>
-<div class="tools"><label class="find"><span class="sr">Search</span>${icon('search')}<input type="text" id="f-q" data-f="q" placeholder="Search all months" value="${esc(F.q)}"></label><button type="button" class="filterbtn" id="f-btn" data-do="filters" aria-haspopup="dialog" aria-expanded="${!!$('#filterpop')?.matches(':popover-open')}" aria-label="Filters${n ? `, ${n} on` : ''}" title="Filters">${icon('filter')}${n ? `<i>${n}</i>` : ''}</button><button type="button" class="filterbtn torepeats" data-do="torepeats" aria-label="Go to repeating expenses" title="Repeating monthly">${icon('repeat')}</button></div>
-${on ? `<div class="chips on">${F.accounts.map(v => off('accounts', v, v)).join('')}${F.groups.map(v => off('groups', v, v, store.group(v).color)).join('')}${F.category ? off('category', F.category, F.category, store.category(F.category).color) : ''}${btn('Clear all', 'clear', '', 'link')}</div>` : ''}${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section>
+    const q = F.q.trim(), rows = shownRows(), on = q || F.category || F.accounts.length || F.groups.length;
+    return [q ? '<div class="month"><h1>All months</h1></div>' : monthBar(), `<section class="tickbar">${ticks('accounts', 'Account', store.accounts, () => '')}${ticks('groups', 'Spent on', store.groups, g => g.color)}</section>
+<div class="txgrid"><section class="txlist"><div class="head"><div class="hero"><span class="mute">Spent${tip('list')}</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div></div>
+<div class="tools"><label class="find"><span class="sr">Search</span>${icon('search')}<input type="text" id="f-q" data-f="q" placeholder="Search all months" value="${esc(F.q)}"></label><button type="button" class="filterbtn" id="f-btn" data-do="filters" aria-haspopup="dialog" aria-expanded="${!!$('#filterpop')?.matches(':popover-open')}" aria-label="Filter by category${F.category ? ': ' + esc(F.category) : ''}" title="Filter by category">${icon('filter')}${F.category ? '<i></i>' : ''}</button><button type="button" class="filterbtn torepeats" data-do="torepeats" aria-label="Go to repeating expenses" title="Repeating monthly">${icon('repeat')}</button></div>
+${q || F.category ? `<div class="chips on">${F.category ? `<button type="button" class="chip active" data-do="unfilter" aria-label="Remove the category filter">${named(store.category(F.category))}${icon('x')}</button>` : ''}${btn('Clear all', 'clear', '', 'link')}</div>` : ''}${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section>
 ${repeatList()}</div>`];
   },
   // One group or one account.
@@ -501,7 +500,7 @@ const act = {
   month: d => { month = shiftMonth(month, +d.v); limit = 200; render(); }, year: d => { month = shiftMonth(month, 12 * d.v); limit = 200; render(); }, today: () => { month = now.slice(0, 7); render(); },
   openmonth: d => { month = d.v; by = 'Month'; limit = 200; render(); scrollTo(0, 0); }, opengroup: d => { go('group/' + encodeURIComponent(d.v)); detail.span = by; render(); }, cat: d => { detail.cat = detail.cat === d.v ? '' : d.v; render(); },
   seeall: () => { F = blankF(); go('transactions'); }, showcat: d => { F = { ...blankF(), category: d.v }; go('transactions'); }, clear: () => { F = blankF(); render(); }, filters: (d, b) => openFilters(b), torepeats: () => $('.repeats').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), closefilters: () => { $('#filterpop').hidePopover(); $('#f-btn')?.focus(); },
-  unfilter: d => { F[d.k] = d.k === 'category' ? '' : F[d.k].filter(x => x !== d.v); limit = 200; render(); $('#f-btn')?.focus(); }, more: () => { limit += 200; render(); },
+  unfilter: () => { F.category = ''; limit = 200; render(); $('#f-btn')?.focus(); }, more: () => { limit += 200; render(); },
   back: () => { if (history.state?.inApp) history.back(); else go('home'); },
   close: () => closeDlg(), signin: () => signIn('choose'), signout: signOut,
   status: () => !signedIn() ? signIn('choose') : !ready() ? signIn('hint') : runSync(),
