@@ -146,6 +146,15 @@ export class Store {
     return [from, shiftDay(from, 6)];
   }
   spent(from, to) { return total(this.range(from, to)); }
+  // Spending next to the month (or year) before. While it is still running, both are counted up to the same day.
+  // Null when the earlier one has no spending or the period has not begun.
+  versus(kind, month, now = today()) {
+    const year = kind === 'Year', cur = year ? month.slice(0, 4) : month, before = year ? String(cur - 1) : shiftMonth(month, -1), running = now.startsWith(cur);
+    if (cur > now.slice(0, cur.length)) return null;
+    const until = !running ? before + (year ? '-12-31' : '-31') : year ? before + now.slice(4) : this.dueIn({ day: +now.slice(8) }, before);
+    const was = this.spent(before, until);
+    return was ? { diff: cents(this.spent(cur, running ? now : cur + (year ? '-12-31' : '-31')) - was), was, before, until: running ? until : '' } : null;
+  }
   // Renaming rewrites the name wherever it is used, so old entries stay attached.
   renameOps(table, row, old) {
     const ops = [{ op: 'put', table, row }];

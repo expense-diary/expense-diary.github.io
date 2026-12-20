@@ -106,7 +106,7 @@ function change(ops) {
 /* ---------- pieces ---------- */
 const PATHS = {
   home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 // Three looks for the same icons, chosen in Settings and kept on this device.
@@ -171,6 +171,13 @@ function openFilters(b) {
 }
 // After a choice the page is drawn again, so the open box is too; the choice just made keeps the focus.
 function paintFilters() { const p = filterPop(); if (!p) return; const id = p.contains(document.activeElement) && document.activeElement.id; p.innerHTML = filterHtml(); if (id) document.getElementById(id)?.focus({ preventScroll: true }); }
+// One line on the Summary page: more or less than the month or year before.
+function versusLine() {
+  const v = store.versus(by, month, now); if (!v) return '';
+  const name = by === 'Year' ? v.before : date(v.before + '-01', { month: 'long' }), less = v.diff < 0;
+  const than = v.until ? `by ${date(v.until, { day: 'numeric', month: 'long', ...(by === 'Year' && { year: 'numeric' }) })}` : `in ${name}`;
+  return `<p class="versus ${v.diff ? less ? 'less' : 'more' : ''}">${v.diff ? icon(less ? 'down' : 'up') : icon('check')}<span>${v.diff ? `<b>${rs(Math.abs(v.diff))} ${less ? 'less' : 'more'}</b> spent than ${than}` : `The same as you spent ${than}`} <span class="mute">(${fmt(v.was)})</span></span></p>\n`;
+}
 const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 // Expenses that add themselves each month, with a bell to be reminded the day before.
 function repeatList() {
@@ -221,7 +228,7 @@ ${repeatList()}</div>`];
     const name = yr ? y : mName(month), left = M => `<td class="${M.left < 0 ? 'over' : ''}">${M.amount || M.spent ? minus(M.left) : dash}</td>`;
     const tot = k => Ms.reduce((t, M) => t + M[k], 0), inG = (m, g) => total(rows.filter(r => r.group === g && r.date.startsWith(m)));
     return [monthBar(yr ? y : mName(month), yr ? 'year' : 'month'), `<div class="period">${`<div class="segtip">${seg('by', [['Month', 'By month'], ['Year', 'By year']], by)}${tip('summary')}</div>`}<div class="chips">${btn(icon('file') + 'Download PDF', 'pdf', '', 'chip')}${btn(icon('sheet') + 'Download Excel', 'xlsx', '', 'chip')}${tip('downloads')}</div></div>
-<div class="two"><div>${accs.map(a => `<section class="report"><h2>${named(a)}</h2><div class="facts">${fig('Amount', fmt(a.amount))}${fig('Spent', fmt(a.spent))}${fig('Left', minus(a.left), a.left < 0 ? 'over' : 'ok')}</div></section>`).join('')}
+${versusLine()}<div class="two"><div>${accs.map(a => `<section class="report"><h2>${named(a)}</h2><div class="facts">${fig('Amount', fmt(a.amount))}${fig('Spent', fmt(a.spent))}${fig('Left', minus(a.left), a.left < 0 ? 'over' : 'ok')}</div></section>`).join('')}
 <section><h2>Where it was spent</h2>${groups.map(g => `<button type="button" class="row" data-do="opengroup" data-v="${esc(g.name)}"><span class="main"><span>${dot(g.color)}${esc(g.name)}</span><small>${plural(g.n, 'transaction', 'transactions')}</small></span><span class="amt">${fmt(g.spent)}<small>${spent ? Math.round(g.spent / spent * 100) : 0}%</small></span></button>`).join('')}<p class="ends"><span>Total spent in ${name}</span><strong>${rs(spent)}</strong></p></section></div>
 <section><h2>By category</h2>${rows.length ? byCategory(rows, yr ? 'none' : 'showcat') : empty('Nothing spent in ' + name + '.')}</section></div>
 ${yr ? `<section><h2>Month by month${tip('table')}</h2><p class="mute">Press a month to see its report and all its transactions.</p><div class="scroll"><table><thead><tr><th>Month</th><th>Amount</th><th>Spent</th><th>Left</th>${groups.map(g => `<th>${dot(g.color)}${esc(g.name)}</th>`).join('')}</tr></thead>
