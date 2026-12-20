@@ -106,7 +106,7 @@ function change(ops) {
 /* ---------- pieces ---------- */
 const PATHS = {
   home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  plus: 'M12 5v14M5 12h14', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+  plus: 'M12 5v14M5 12h14', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7.500V12l3 2', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 // Three looks for the same icons, chosen in Settings and kept on this device.
@@ -289,7 +289,7 @@ function newEntry() {
 // When it was: quick buttons, a button that opens a small calendar beside it, and the time.
 function dateBlock(v) {
   const quick = [['Today', now], ['Yesterday', shiftDay(now, -1)]];
-  return `<fieldset id="datebox"><legend>Date and time</legend><div class="when">${quick.map(([n, d]) => btn(n, 'when', `data-v="${d}" aria-pressed="${v.date === d}"`, 'chip')).join('')}<button type="button" class="datebtn" data-do="cal" aria-haspopup="dialog" aria-expanded="false">${icon('cal')}<span>${date(v.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>${icon('down')}</button><input type="time" name="time" value="${esc(v.time)}" aria-label="Time"></div></fieldset>`;
+  return `<fieldset id="datebox"><legend>Date and time</legend><div class="when">${quick.map(([n, d]) => btn(n, 'when', `data-v="${d}" aria-pressed="${v.date === d}"`, 'chip')).join('')}<button type="button" class="datebtn" data-do="cal" data-box="calpop" aria-haspopup="dialog" aria-expanded="false">${icon('cal')}<span>${date(v.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>${icon('down')}</button><button type="button" class="datebtn timebtn" data-do="time" data-box="timepop" aria-haspopup="dialog" aria-expanded="false">${icon('clock')}<span id="timetext">${timeText(v.time)}</span>${icon('down')}</button></div></fieldset>`;
 }
 // The month shown in the small calendar, with the chosen day filled and a dot on days that have expenses.
 function calHtml(v) {
@@ -298,21 +298,37 @@ function calHtml(v) {
   return `<div class="calhead">${btn(icon('left'), 'calm', 'data-v="-1" aria-label="Previous month"', 'ib')}<b>${mName(m)}</b>${btn(icon('right'), 'calm', 'data-v="1" aria-label="Next month"', 'ib')}</div>
 <div class="calgrid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="calday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''}" aria-pressed="${d === v.date}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div>`;
 }
-// Opens the calendar as a small box on top of everything, below the date button or above it when there is no room.
-let calShut = 0;
-function openCal(b) {
-  if (Date.now() - calShut < 350) return; // the press that just closed it
-  let p = $('#calpop');
+// The small box for the time: one minute back or forward at the top, then the hour, the minutes, and AM or PM. A choice applies at once.
+const hhmm = t => /^\d\d:\d\d$/.test(t || '') ? [+t.slice(0, 2), +t.slice(3)] : null;
+const timeText = t => esc(clock12(t)) || '<span class="mute">Add time</span>';
+function timeHtml(v) {
+  const t = hhmm(v.time), one = (act, n, label, on, say) => `<button type="button" data-do="${act}" data-v="${n}" aria-pressed="${!!on}" aria-label="${say}">${label}</button>`;
+  return `<div class="calhead">${btn(icon('left'), 'tstep', 'data-v="-1" aria-label="One minute earlier"', 'ib')}<b aria-live="polite">${t ? clock12(v.time) : 'No time'}</b>${btn(icon('right'), 'tstep', 'data-v="1" aria-label="One minute later"', 'ib')}</div>
+<p class="wd">Hour</p><div class="calgrid six">${Array.from({ length: 12 }, (_, i) => one('thour', i + 1, i + 1, t && (t[0] % 12 || 12) === i + 1, `${i + 1} o’clock`)).join('')}</div>
+<p class="wd">Minutes</p><div class="calgrid six">${Array.from({ length: 12 }, (_, i) => one('tmin', i * 5, String(i * 5).padStart(2, '0'), t && t[1] === i * 5, `${i * 5} minutes`)).join('')}</div>
+<div class="ampm">${one('thalf', 0, 'AM', t && t[0] < 12, 'AM')}${one('thalf', 12, 'PM', t && t[0] > 11, 'PM')}</div>
+<div class="tend">${btn('Now', 'tnow', '', 'chip')}${btn('No time', 'tnone', '', 'chip')}${btn('Done', 'tdone', '', 'btn')}</div>`;
+}
+function setTime(t, from) {
+  ed.time = t; ed.timed = true; $('#timetext').innerHTML = timeText(t);
+  const p = $('#timepop'); p.innerHTML = timeHtml(ed); p.querySelector(`[data-do="${from.do}"]${from.v === undefined ? '' : `[data-v="${from.v}"]`}`)?.focus();
+}
+// What a press starts from when no time is set yet: the hour it is now.
+const timeNow = () => hhmm(ed.time) || [+clock().slice(0, 2), 0], asTime = (h, m) => [h, m].map(n => String(n).padStart(2, '0')).join(':');
+// Opens the calendar or the time as a small box on top of everything, below its button or above it when there is no room.
+let boxShut = {};
+function openBox(b, id, label, html) {
+  if (boxShut.id === id && Date.now() - boxShut.at < 350) return; // the press that just closed it
+  let p = document.getElementById(id);
   if (!p) {
-    p = document.createElement('div'); p.id = 'calpop'; p.className = 'calpick'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Choose a date');
-    p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { calShut = Date.now(); $('#dlg [data-do=cal]')?.setAttribute('aria-expanded', 'false'); } });
+    p = document.createElement('div'); p.id = id; p.className = 'calpick'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', label);
+    p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { boxShut = { id, at: Date.now() }; $(`#dlg [data-box=${id}]`)?.setAttribute('aria-expanded', 'false'); } });
   }
-  $('#dlg').append(p);
-  ed.calMonth = ed.date.slice(0, 7); p.innerHTML = calHtml(ed); p.showPopover(); b.setAttribute('aria-expanded', 'true');
+  $('#dlg').append(p); p.innerHTML = html; p.showPopover(); b.setAttribute('aria-expanded', 'true');
   const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, up = r.bottom + h + 10 > innerHeight && r.top > h + 10;
   p.style.left = Math.max(10, Math.min(r.left, innerWidth - w - 10)) + 'px';
-  p.style.top = (up ? r.top - h - 6 : Math.min(r.bottom + 6, innerHeight - h - 10)) + 'px';
-  p.querySelector('[aria-pressed=true]')?.focus();
+  p.style.top = (up ? r.top - h - 6 : Math.max(10, Math.min(r.bottom + 6, innerHeight - h - 10))) + 'px';
+  (p.querySelector('[aria-pressed=true]') || p.querySelector('button')).focus({ preventScroll: true });
 }
 // A new expense takes the time now while its date is today. For another day that would be wrong, so it is left empty, unless a time was chosen.
 const setDate = d => { ed.date = d; if (!ed.id && !ed.timed) ed.time = d === now ? clock() : ''; redate(); };
@@ -505,7 +521,10 @@ const act = {
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
   when: d => setDate(d.v),
-  cal: (d, b) => openCal(b),
+  cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', calHtml(ed)); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeHtml(ed)),
+  thour: d => { const [h, m] = timeNow(); setTime(asTime(d.v % 12 + (h > 11 ? 12 : 0), m), d); }, tmin: d => setTime(asTime(timeNow()[0], d.v), d), thalf: d => { const [h, m] = timeNow(); setTime(asTime(h % 12 + +d.v, m), d); },
+  tstep: d => { const t = hhmm(ed.time); if (!t) return setTime(clock(), d); const n = (t[0] * 60 + t[1] + +d.v + 1440) % 1440; setTime(asTime(Math.floor(n / 60), n % 60), d); },
+  tnow: d => setTime(clock(), d), tnone: d => { setTime('', d); act.tdone(); }, tdone: () => { $('#timepop').hidePopover(); $('#dlg [data-do=time]').focus(); },
   calm: d => { ed.calMonth = shiftMonth(ed.calMonth, +d.v); $('#calpop').innerHTML = calHtml(ed); $(`#calpop [data-do=calm][data-v="${d.v}"]`).focus(); },
   calday: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
@@ -538,7 +557,6 @@ document.addEventListener('input', e => {
   if (t.matches('textarea')) grow(t);
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'category') ed.picked = true;
-    if (ed && t.name === 'time') ed.timed = true;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
     if (ed && t.name === 'repeat') { ed.repeat = t.checked; ed.remind = t.checked; $('#repbox').outerHTML = `<div class="pills" id="repbox">${pill('checkbox', 'repeat', '1', icon('repeat') + 'Repeat every month on this date', ed.repeat, '', 'id="x-repeat"')}${ed.repeat ? pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', ed.remind, '', 'id="x-remind"') : ''}</div>`; $('#x-repeat').focus(); }
     if (ed && t.name === 'remind') ed.remind = t.checked;
