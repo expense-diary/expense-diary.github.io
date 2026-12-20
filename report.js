@@ -7,6 +7,10 @@ const dayName = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekda
 const fmt = n => (n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const money = n => (n < 0 ? '-' : '') + 'Rs ' + fmt(Math.abs(n));
 export const serial = iso => (Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +(iso.slice(8, 10) || 1)) - Date.UTC(1899, 11, 30)) / 864e5;
+// "14:35" as a part of a day, the way sheets keep a time; rounded up a little so it never shows a minute early.
+const isTime = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || '');
+export const timeNum = t => isTime(t) ? Math.ceil((t.slice(0, 2) * 60 + +t.slice(3)) / 1440 * 1e6) / 1e6 : t ?? '';
+export const clock12 = t => isTime(t) ? `${t.slice(0, 2) % 12 || 12}:${t.slice(3)} ${t < '12' ? 'AM' : 'PM'}` : t || '';
 
 // Names in use: the listed ones first, then any that only the expenses still carry.
 function names(list, rows, key) {
@@ -16,7 +20,7 @@ function names(list, rows, key) {
 }
 // Everything one report needs, for a month ({ m: '2026-12' }) or a year ({ y: '2026' }).
 export function model(data, period) {
-  const year = !!period.y, key = period.y || period.m, rows = data.Entries.filter(r => r.date.startsWith(key)).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const year = !!period.y, key = period.y || period.m, rows = data.Entries.filter(r => r.date.startsWith(key)).sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '') || a.id.localeCompare(b.id));
   const amounts = data.Amounts.filter(r => r.month.startsWith(key)), spent = sum(rows), amount = sum(amounts);
   const accounts = names(data.Accounts, data.Entries, 'account').map(a => { const s = sum(rows.filter(r => r.account === a.name)), am = sum(amounts.filter(r => r.account === a.name)); return { name: a.name, amount: am, spent: s, left: cents(am - s) }; }).filter((a, i) => i === 0 || a.amount || a.spent);
   const share = s => spent ? s / spent : 0, groupsAll = names(data.Groups, data.Entries, 'group');
@@ -144,8 +148,8 @@ export function pdf(data, period, made = new Date()) {
   if (R.cats.length) table([{ h: 'Category', w: CW - 270, get: r => r.name, dot: r => r.color }, N('spent', 'Spent', 100), { h: 'Share', w: 70, right: true, get: r => pct(r.share) }, N('n', 'Transactions', 100)], R.cats, ['Total', fmt(R.spent), '100%', fmt(R.n)]);
   else { text('Nothing was spent in this period.', X, y + 10, 9, GREY); y += 26; }
   title(R.year ? 'All transactions of the year' : 'All transactions');
-  const many = R.accounts.length > 1 || new Set(R.rows.map(r => r.account)).size > 1, rest = CW - 82 - 80 - (many ? 75 : 0) - 95 - 70;
-  if (R.rows.length) table([{ h: 'Date', w: 82, get: r => new Date(r.date + 'T12:00').toLocaleDateString('en-GB', R.year ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }) }, { h: 'Item', w: rest, get: r => r.title || r.category }, { h: 'Category', w: 95, get: r => r.category }, { h: 'Spent on', w: 80, get: r => r.group, dot: r => names(data.Groups, data.Entries, 'group').find(g => g.name === r.group)?.color || '#566573' }, ...(many ? [{ h: 'Paid from', w: 75, get: r => r.account }] : []), N('amount', 'Amount', 70)],
+  const many = R.accounts.length > 1 || new Set(R.rows.map(r => r.account)).size > 1, rest = CW - 108 - 80 - (many ? 75 : 0) - 95 - 70;
+  if (R.rows.length) table([{ h: 'Date', w: 108, get: r => new Date(r.date + 'T12:00').toLocaleDateString('en-GB', R.year ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }) + (r.time ? '  ' + clock12(r.time) : '') }, { h: 'Item', w: rest, get: r => r.title || r.category }, { h: 'Category', w: 95, get: r => r.category }, { h: 'Spent on', w: 80, get: r => r.group, dot: r => names(data.Groups, data.Entries, 'group').find(g => g.name === r.group)?.color || '#566573' }, ...(many ? [{ h: 'Paid from', w: 75, get: r => r.account }] : []), N('amount', 'Amount', 70)],
     R.rows, ['Total', '', '', '', ...(many ? [''] : []), fmt(R.spent)]);
   else text('No transactions in this period.', X, y + 10, 9, GREY);
   pages.forEach((o, i) => { ops = o; text(`Expense Diary  |  ${R.title}`, X, H - 24, 8, GREY); text(`Page ${i + 1} of ${pages.length}`, X, H - 24, 8, GREY, false, 'right', CW); });
@@ -165,7 +169,7 @@ export function pdf(data, period, made = new Date()) {
 const xml = s => String(s ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const ref = (c, r) => { let s = ''; for (c++; c; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + (c - 1) % 26) + s; return s + r; };
 // Style numbers in styles.xml below.
-const XS = { head: 1, num: 2, date: 3, title: 4, total: 5, totalNum: 6, pct: 7, note: 8, band: 9, big: 10 };
+const XS = { head: 1, num: 2, date: 3, title: 4, total: 5, totalNum: 6, pct: 7, note: 8, band: 9, big: 10, time: 11 };
 function sheetXml(rows, widths, { freeze, filter, merges = [] } = {}) {
   const body = rows.map((cells, i) => `<row r="${i + 1}">${cells.map((c, j) => {
     if (c == null) return '';
@@ -176,17 +180,17 @@ function sheetXml(rows, widths, { freeze, filter, merges = [] } = {}) {
   }).join('')}</row>`).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${freeze ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData>${filter ? `<autoFilter ref="${filter}"/>` : ''}${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}</worksheet>`;
 }
-const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0;[Red]-#,##0"/><numFmt numFmtId="165" formatCode="ddd d mmm yyyy"/><numFmt numFmtId="166" formatCode="0%"/></numFmts>
+const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="4"><numFmt numFmtId="164" formatCode="#,##0;[Red]-#,##0"/><numFmt numFmtId="165" formatCode="ddd d mmm yyyy"/><numFmt numFmtId="166" formatCode="0%"/><numFmt numFmtId="167" formatCode="h:mm AM/PM"/></numFmts>
 <fonts count="6"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="18"/><color rgb="FF1B5E55"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF576967"/><name val="Calibri"/></font><font><b/><sz val="13"/><color rgb="FF1B5E55"/><name val="Calibri"/></font></fonts>
 <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1B5E55"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDFEAE7"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="medium"><color rgb="FF142322"/></top><bottom/><diagonal/></border></borders>
-<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>
 <xf numFmtId="164" fontId="3" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="5" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
-<xf numFmtId="164" fontId="5" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="left"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<xf numFmtId="164" fontId="5" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 export function xlsx(data, period, made = new Date()) {
   const R = model(data, period), S = [], merges = [], line = (...c) => S.push(c), gap = () => S.push([]);
@@ -205,13 +209,13 @@ export function xlsx(data, period, made = new Date()) {
   band('By category'); line(...['Category', 'Spent', 'Share', 'Transactions'].map(t => [t, 'head']));
   for (const c of R.cats) line(c.name, [c.spent, 'num'], [c.share, 'pct'], [c.n, 'num']);
   line(['Total', 'total'], [R.spent, 'totalNum'], ['', 'total'], [R.n, 'totalNum']);
-  const T = [['Date', 'Item', 'Category', 'Spent on', 'Paid from', 'Amount', 'Note'].map(t => [t, 'head']), ...R.rows.map(r => [[serial(r.date), 'date'], r.title, r.category, r.group, r.account, [r.amount, 'num'], r.note])];
-  const end = T.length; T.push([['Total', 'total'], ['', 'total'], ['', 'total'], ['', 'total'], ['', 'total'], [`=SUM(F2:F${Math.max(2, end)})`, 'totalNum'], ['', 'total']]);
-  const sheets = [['Summary', sheetXml(S, [26, 16, 16, 16, 16, ...R.groups.map(() => 16)], { merges })], ['Transactions', sheetXml(T, [18, 28, 20, 16, 16, 14, 30], { freeze: true, filter: `A1:G${end}` })]];
+  const T = [['Date', 'Time', 'Item', 'Category', 'Spent on', 'Paid from', 'Amount', 'Note'].map(t => [t, 'head']), ...R.rows.map(r => [[serial(r.date), 'date'], r.time ? [timeNum(r.time), 'time'] : null, r.title, r.category, r.group, r.account, [r.amount, 'num'], r.note])];
+  const end = T.length; T.push([['Total', 'total'], ['', 'total'], ['', 'total'], ['', 'total'], ['', 'total'], ['', 'total'], [`=SUM(G2:G${Math.max(2, end)})`, 'totalNum'], ['', 'total']]);
+  const sheets = [['Summary', sheetXml(S, [26, 16, 16, 16, 16, ...R.groups.map(() => 16)], { merges })], ['Transactions', sheetXml(T, [18, 11, 28, 20, 16, 16, 14, 30], { freeze: true, filter: `A1:H${end}` })]];
   const files = [
     ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
     ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map(([n], i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${end > 1 ? `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Transactions!$A$1:$G$${end}</definedName></definedNames>` : ''}</workbook>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map(([n], i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${end > 1 ? `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Transactions!$A$1:$H$${end}</definedName></definedNames>` : ''}</workbook>`],
     ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', STYLES.replace(/\n/g, '')],
     ...sheets.map(([, x], i) => [`xl/worksheets/sheet${i + 1}.xml`, x]),

@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { ICONS } from './icons.js';
 import { ART } from './art.js';
-import { pdf, xlsx } from './report.js';
+import { pdf, xlsx, clock12 } from './report.js';
 import { HELP } from './help.js';
 import { Store, Google, sync, queueAll, readBackup, restore, parseAmount, today, isoDate, shiftDay, shiftMonth, daysBetween, newest, total, same, uid, COLORS, P } from './store.js';
 
@@ -130,7 +130,7 @@ const isNow = () => month === now.slice(0, 7);
 
 function entry(r) {
   const c = store.category(r.category), bits = [r.title && c.name, store.accounts.length > 1 && r.account, r.note].filter(Boolean).join(' · ');
-  return `<button type="button" class="row" data-do="edit" data-id="${esc(r.id)}">${face(c.icon, c.color)}<span class="main">${esc(r.title || c.name)}<small>${tag(r.group)}${esc(bits)}</small></span><span class="amt">${fmt(r.amount)}</span></button>`;
+  return `<button type="button" class="row" data-do="edit" data-id="${esc(r.id)}">${face(c.icon, c.color)}<span class="main">${esc(r.title || c.name)}<small>${tag(r.group)}${esc(bits)}</small></span><span class="amt">${fmt(r.amount)}${r.time ? `<small>${esc(clock12(r.time))}</small>` : ''}</span></button>`;
 }
 function byDay(rows) {
   const days = new Map(); for (const r of rows) days.get(r.date)?.push(r) || days.set(r.date, [r]);
@@ -281,14 +281,15 @@ const field = (label, html, cls = '') => `<label class="${cls}">${label}${html}<
 const text = (name, value, more = '') => `<input type="text" name="${name}" value="${esc(value)}" ${more}>`;
 const last = (k, list) => { const v = LS.getItem('daily:' + k); return list.some(x => x.name === v) ? v : ''; };
 
+const clock = () => new Date().toTimeString().slice(0, 5);
 function newEntry() {
   const at = k => page === 'detail' && detail.k === k && detail.v; after = null;
-  entryDialog({ date: now, title: '', category: '', group: at('group') || last('group', store.groups), account: at('account') || last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '' });
+  entryDialog({ date: now, time: clock(), title: '', category: '', group: at('group') || last('group', store.groups), account: at('account') || last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '' });
 }
-// The date of an expense: quick buttons, and a button that opens a small calendar beside it.
+// When it was: quick buttons, a button that opens a small calendar beside it, and the time.
 function dateBlock(v) {
   const quick = [['Today', now], ['Yesterday', shiftDay(now, -1)]];
-  return `<fieldset id="datebox"><legend>Date</legend><div class="when">${quick.map(([n, d]) => btn(n, 'when', `data-v="${d}" aria-pressed="${v.date === d}"`, 'chip')).join('')}<button type="button" class="datebtn" data-do="cal" aria-haspopup="dialog" aria-expanded="false">${icon('cal')}<span>${date(v.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>${icon('down')}</button></div></fieldset>`;
+  return `<fieldset id="datebox"><legend>Date and time</legend><div class="when">${quick.map(([n, d]) => btn(n, 'when', `data-v="${d}" aria-pressed="${v.date === d}"`, 'chip')).join('')}<button type="button" class="datebtn" data-do="cal" aria-haspopup="dialog" aria-expanded="false">${icon('cal')}<span>${date(v.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>${icon('down')}</button><input type="time" name="time" value="${esc(v.time)}" aria-label="Time"></div></fieldset>`;
 }
 // The month shown in the small calendar, with the chosen day filled and a dot on days that have expenses.
 function calHtml(v) {
@@ -313,6 +314,8 @@ function openCal(b) {
   p.style.top = (up ? r.top - h - 6 : Math.min(r.bottom + 6, innerHeight - h - 10)) + 'px';
   p.querySelector('[aria-pressed=true]')?.focus();
 }
+// A new expense takes the time now while its date is today. For another day that would be wrong, so it is left empty, unless a time was chosen.
+const setDate = d => { ed.date = d; if (!ed.id && !ed.timed) ed.time = d === now ? clock() : ''; redate(); };
 const redate = () => { $('#datebox').outerHTML = dateBlock(ed); };
 // Day of the month and the bell, for a repeating expense.
 function repeatBlock(v) {
@@ -351,10 +354,10 @@ ${acts('Save', v.id ? del(rep ? 'rmrepeat' : 'delete', v.id) : '')}`, () => {
     if (!v.id && v.repeat) {
       // This month's expense is written now; the repeat carries on from next month.
       const rid = uid(), m = v.date.slice(0, 7), r = { title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, day: +v.date.slice(8), start: m, last: m, remind: v.remind ? 'Yes' : '', note: v.note.trim(), id: rid };
-      if (!change([{ op: 'put', table: 'Repeats', row: r }, { op: 'put', table: 'Entries', row: { date: v.date, title: r.title, category: r.category, group: r.group, account: r.account, amount, note: r.note, id: `rep-${rid}-${m}` } }])) return 'Not saved.';
+      if (!change([{ op: 'put', table: 'Repeats', row: r }, { op: 'put', table: 'Entries', row: { date: v.date, title: r.title, category: r.category, group: r.group, account: r.account, amount, note: r.note, id: `rep-${rid}-${m}`, time: v.time } }])) return 'Not saved.';
       toast(`${rs(amount)} added. It repeats on the ${nth(r.day)} of every month.`); return;
     }
-    const row = { date: v.date, title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, note: v.note.trim(), id: v.id || uid() }, s = store;
+    const row = { date: v.date, title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, note: v.note.trim(), id: v.id || uid(), time: v.time }, s = store;
     if (!v.id) { LS.setItem('daily:account', row.account); LS.setItem('daily:group', row.group); }
     if (!change([{ op: 'put', table: 'Entries', row }])) return 'Not saved.';
     v.id ? toast('Saved') : toast(`${rs(amount)} added to ${row.group}${row.date === now ? '' : ', ' + dName(row.date)}`, () => { if (s === store) change([{ op: 'del', table: 'Entries', row: { id: row.id } }]); });
@@ -494,17 +497,17 @@ function removeNamed(table, id, word) {
 const theme = () => { document.documentElement.style.colorScheme = store.setting('theme'); };
 const find = (t, id) => store.data[t].find(r => r.id === id);
 const act = {
-  add: () => newEntry(), edit: d => { const r = find('Entries', d.id); if (r) { after = null; entryDialog({ ...r }); } },
+  add: () => newEntry(), edit: d => { const r = find('Entries', d.id); if (r) { after = null; entryDialog({ ...r, time: r.time || '' }); } },
   newrepeat: () => newRepeat(),
   repeat: d => { const r = find('Repeats', d.id); if (r) { after = null; entryDialog({ ...r, kind: 'repeat', remind: r.remind === 'Yes' }); } },
   bell: d => { const r = find('Repeats', d.id); if (r) { change([{ op: 'put', table: 'Repeats', row: { ...r, remind: r.remind === 'Yes' ? '' : 'Yes' } }]); toast(r.remind === 'Yes' ? 'Reminder off' : 'You will be reminded a day before'); } },
   rmrepeat: d => remove('Repeats', d.id, 'Repeating expense stopped. Expenses already added stay.'),
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
-  when: d => { ed.date = d.v; redate(); },
+  when: d => setDate(d.v),
   cal: (d, b) => openCal(b),
   calm: d => { ed.calMonth = shiftMonth(ed.calMonth, +d.v); $('#calpop').innerHTML = calHtml(ed); $(`#calpop [data-do=calm][data-v="${d.v}"]`).focus(); },
-  calday: d => { ed.date = d.v; $('#calpop').hidePopover(); redate(); $('#dlg [data-do=cal]').focus(); },
+  calday: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
   newin: d => { const v = ed; after = made => { if (made) v[d.v] = made; entryDialog(v); }; ({ category: categoryDialog, group: groupDialog, account: accountDialog })[d.v](); },
   delete: d => remove('Entries', d.id, 'Expense deleted'), rmcategory: d => remove('Categories', d.id, 'Category deleted. Its transactions are kept.'),
@@ -535,6 +538,7 @@ document.addEventListener('input', e => {
   if (t.matches('textarea')) grow(t);
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'category') ed.picked = true;
+    if (ed && t.name === 'time') ed.timed = true;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
     if (ed && t.name === 'repeat') { ed.repeat = t.checked; ed.remind = t.checked; $('#repbox').outerHTML = `<div class="pills" id="repbox">${pill('checkbox', 'repeat', '1', icon('repeat') + 'Repeat every month on this date', ed.repeat, '', 'id="x-repeat"')}${ed.repeat ? pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', ed.remind, '', 'id="x-remind"') : ''}</div>`; $('#x-repeat').focus(); }
     if (ed && t.name === 'remind') ed.remind = t.checked;

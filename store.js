@@ -1,8 +1,8 @@
 // Data model, calculations and Google Sheets sync. No DOM code in this file.
-import { overview, fingerprint, serial } from './report.js';
+import { overview, fingerprint, serial, timeNum } from './report.js';
 // tab: its name in the Google Sheet. widths: column widths there, in pixels. Tabs appear in this order, after Overview.
 export const TABLES = {
-  Entries: { tab: 'Expenses', heads: ['Date', 'Item', 'Category', 'Spent On', 'Paid From', 'Amount', 'Note', 'ID'], keys: ['date', 'title', 'category', 'group', 'account', 'amount', 'note', 'id'], widths: [130, 220, 150, 110, 120, 100, 260, 90] },
+  Entries: { tab: 'Expenses', heads: ['Date', 'Item', 'Category', 'Spent On', 'Paid From', 'Amount', 'Note', 'ID', 'Time'], keys: ['date', 'title', 'category', 'group', 'account', 'amount', 'note', 'id', 'time'], widths: [130, 220, 150, 110, 120, 100, 260, 90, 100] }, // Time came later, so it is last: a copy of the app from before it still reads and writes the others correctly
   Amounts: { tab: 'Monthly Amounts', heads: ['Month', 'Account', 'Amount', 'ID'], keys: ['month', 'account', 'amount', 'id'], widths: [150, 150, 110, 90] },
   Categories: { tab: 'Categories', heads: ['Category', 'Icon', 'Colour', 'ID'], keys: ['name', 'icon', 'color', 'id'], widths: [190, 90, 90, 90] },
   Groups: { tab: 'Groups', heads: ['Group', 'Colour', 'ID'], keys: ['name', 'color', 'id'], widths: [190, 90, 90] },
@@ -66,6 +66,17 @@ export function parseDate(v) {
   else return '';
   const t = new Date(+y, m - 1, +d);
   return t.getMonth() === m - 1 && t.getDate() === +d ? isoDate(t) : '';
+}
+
+// A time from the sheet, as "14:35". Text that is not a time is kept as it was typed.
+export function parseTime(v) {
+  const pack = (h, m) => pad(h) + ':' + pad(m);
+  if (typeof v === 'number' && v >= 0 && v < 1) { const m = Math.round(v * 1440) % 1440; return pack(Math.floor(m / 60), m % 60); }
+  const s = String(v ?? '').trim(), k = s.match(/^(\d{1,2})(?:[:.](\d\d))?(?::\d\d)?\s*(?:([ap])\.?m\.?)?$/i);
+  if (!k || (!k[2] && !k[3])) return s;
+  const h = +k[1], m = +(k[2] || 0);
+  if (m > 59 || (k[3] ? h < 1 || h > 12 : h > 23)) return s;
+  return pack(k[3] ? h % 12 + (/p/i.test(k[3]) ? 12 : 0) : h, m);
 }
 
 /* ---------- local profiles (one per Google account, plus "local") ---------- */
@@ -183,7 +194,7 @@ export class Store {
     for (const r of this.data.Repeats) {
       let m = r.last ? shiftMonth(r.last, 1) : r.start, last = r.last;
       while (this.dueIn(r, m) <= day) {
-        ops.push({ op: 'put', table: 'Entries', row: { date: this.dueIn(r, m), title: r.title, category: r.category, group: r.group, account: r.account, amount: r.amount, note: r.note, id: `rep-${r.id}-${m}` } });
+        ops.push({ op: 'put', table: 'Entries', row: { date: this.dueIn(r, m), title: r.title, category: r.category, group: r.group, account: r.account, amount: r.amount, note: r.note, id: `rep-${r.id}-${m}`, time: '' } });
         last = m; m = shiftMonth(m, 1);
       }
       if (last !== r.last) ops.push({ op: 'put', table: 'Repeats', row: { ...r, last } });
@@ -199,7 +210,7 @@ export class Store {
 }
 const amountId = (month, account) => month + '|' + account;
 export const total = rows => cents(rows.reduce((t, r) => t + r.amount, 0));
-export const newest = a => [...a].sort((x, y) => y.date.localeCompare(x.date) || y.id.localeCompare(x.id));
+export const newest = a => [...a].sort((x, y) => y.date.localeCompare(x.date) || (y.time || '').localeCompare(x.time || '') || y.id.localeCompare(x.id));
 // Older versions kept one running amount per account, and once had income, transfers and budgets.
 // What an account holds now becomes this month's amount, so "left" stays the same.
 export function modern(d) {
@@ -216,6 +227,15 @@ function applyOp(data, { op, table, row }) {
 
 /* ---------- Google ---------- */
 export class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const color = h => ({ red: parseInt(h.slice(1, 3), 16) / 255, green: parseInt(h.slice(3, 5), 16) / 255, blue: parseInt(h.slice(5, 7), 16) / 255 });
+const head = v => ({ userEnteredValue: { stringValue: v }, userEnteredFormat: { backgroundColor: color('#1b5e55'), horizontalAlignment: 'CENTER', verticalAlignment: 'MIDDLE', textFormat: { bold: true, fontFamily: 'Arial', foregroundColor: color('#ffffff') } } });
+const TIME_AT = TABLES.Entries.keys.indexOf('time'), TIME_FORMAT = { type: 'TIME', pattern: 'h:mm am/pm' };
+// Heading, width and format of the Time column, once the column itself is there.
+const timeColumn = sheetId => [
+  { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: TIME_AT }, rows: [{ values: [head('Time')] }], fields: 'userEnteredValue,userEnteredFormat' } },
+  { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: TIME_AT, endIndex: TIME_AT + 1 }, properties: { pixelSize: TABLES.Entries.widths[TIME_AT], hiddenByUser: false }, fields: 'pixelSize,hiddenByUser' } },
+  { repeatCell: { range: { sheetId, startRowIndex: 1, startColumnIndex: TIME_AT, endColumnIndex: TIME_AT + 1 }, cell: { userEnteredFormat: { numberFormat: TIME_FORMAT, horizontalAlignment: 'LEFT' } }, fields: 'userEnteredFormat(numberFormat,horizontalAlignment)' } },
+];
 export class Google {
   constructor(token, cfg = {}) {
     this.token = token;
@@ -238,12 +258,12 @@ export class Google {
   }
   // Adds whatever tabs are missing, laid out and formatted, in one atomic request; returns title -> sheetId.
   async ensureTabs(id) {
-    const get = async () => Object.fromEntries((await this.call(`${this.sheets}/${id}?fields=sheets.properties(sheetId,title)`)).sheets.map(s => [s.properties.title, s.properties.sheetId]));
+    const wide = {}, get = async () => Object.fromEntries((await this.call(`${this.sheets}/${id}?fields=sheets.properties(sheetId,title,gridProperties.columnCount)`)).sheets.map(({ properties: p }) => { wide[p.title] = p.gridProperties?.columnCount; return [p.title, p.sheetId]; }));
     // Drop-down lists point at other tabs, so they are added last, once every tab exists.
     const have = await get(), requests = [], lists = [], isNew = !NAMES.some(n => TABLES[n].tab in have);
     if (isNew) requests.push({ updateSpreadsheetProperties: { properties: { locale: 'en_GB', title: 'Expense Diary' }, fields: 'locale,title' } });
-    const color = h => ({ red: parseInt(h.slice(1, 3), 16) / 255, green: parseInt(h.slice(3, 5), 16) / 255, blue: parseInt(h.slice(5, 7), 16) / 255 });
-    const head = v => ({ userEnteredValue: { stringValue: v }, userEnteredFormat: { backgroundColor: color('#1b5e55'), horizontalAlignment: 'CENTER', verticalAlignment: 'MIDDLE', textFormat: { bold: true, fontFamily: 'Arial', foregroundColor: color('#ffffff') } } });
+    // A sheet from before expenses had a time gets that column at its end.
+    if (wide[TABLES.Entries.tab] === TIME_AT) requests.push({ appendDimension: { sheetId: have[TABLES.Entries.tab], dimension: 'COLUMNS', length: 1 } }, ...timeColumn(have[TABLES.Entries.tab]));
     if (!('Overview' in have)) requests.push({ addSheet: { properties: { sheetId: 8000, title: 'Overview', index: 0, tabColorStyle: { rgbColor: color('#1b5e55') }, gridProperties: { rowCount: 60, columnCount: 8, hideGridlines: true } } } });
     NAMES.forEach((n, i) => {
       const { tab, heads, keys, widths, hidden } = TABLES[n];
@@ -256,7 +276,7 @@ export class Google {
       requests.push({ addBanding: { bandedRange: { range: { sheetId, startRowIndex: 0, startColumnIndex: 0, endColumnIndex: heads.length }, rowProperties: { headerColorStyle: { rgbColor: color('#1b5e55') }, firstBandColorStyle: { rgbColor: color('#ffffff') }, secondBandColorStyle: { rgbColor: color('#f1f6f5') } } } } });
       const fmt = (k, numberFormat) => col(k) >= 0 && requests.push({ repeatCell: { range: range(k), cell: { userEnteredFormat: { numberFormat, horizontalAlignment: k === 'amount' ? 'RIGHT' : 'LEFT' } }, fields: 'userEnteredFormat(numberFormat,horizontalAlignment)' } });
       fmt('amount', { type: 'NUMBER', pattern: '#,##0' });
-      if (n === 'Entries') fmt('date', { type: 'DATE', pattern: 'ddd, d mmm yyyy' });
+      if (n === 'Entries') { fmt('date', { type: 'DATE', pattern: 'ddd, d mmm yyyy' }); fmt('time', TIME_FORMAT); }
       if (n === 'Amounts') fmt('month', { type: 'DATE', pattern: 'mmmm yyyy' });
       if (n === 'Repeats') { fmt('start', { type: 'DATE', pattern: 'mmmm yyyy' }); fmt('last', { type: 'DATE', pattern: 'mmmm yyyy' }); }
       // Typing in the sheet offers the lists from the other tabs.
@@ -282,7 +302,7 @@ export class Google {
 // Cells of one sheet (or backup) row -> a clean row, null when empty, { bad } when it cannot be used.
 function readRow(table, cells, seen) {
   const { keys } = TABLES[table], r = {};
-  keys.forEach((k, i) => { const v = cells[i] ?? ''; r[k] = ['amount', 'date', 'month', 'day', 'start', 'last'].includes(k) ? v : String(v).trim(); });
+  keys.forEach((k, i) => { const v = cells[i] ?? ''; r[k] = ['amount', 'date', 'time', 'month', 'day', 'start', 'last'].includes(k) ? v : String(v).trim(); });
   if (Object.values(r).every(v => String(v).trim() === '')) return null;
   if (table === 'Settings') return r.id && !seen.has(r.id) ? r : { bad: !r.id };
   if (table === 'Repeats') {
@@ -297,7 +317,7 @@ function readRow(table, cells, seen) {
     return !/^\d{4}-\d\d$/.test(r.month) || !r.account || !(r.amount > 0) ? { bad: true } : seen.has(r.id) ? { bad: false } : r;
   }
   if (table === 'Entries') {
-    r.date = parseDate(r.date); r.amount = parseAmount(r.amount);
+    r.date = parseDate(r.date); r.time = parseTime(r.time); r.amount = parseAmount(r.amount);
     if (!r.date || !(r.amount > 0)) return { bad: true };
   } else if (!r.name) return { bad: true };
   if (table === 'Categories') r.icon ||= 'tag';
@@ -308,7 +328,7 @@ function readRow(table, cells, seen) {
   return r;
 }
 // Dates go to the sheet as real dates (day numbers), so they show and sort as dates there.
-const cellsOf = (table, row) => TABLES[table].keys.map(k => ['date', 'month', 'start', 'last'].includes(k) && row[k] ? serial(row[k]) : row[k] ?? '');
+const cellsOf = (table, row) => TABLES[table].keys.map(k => ['date', 'month', 'start', 'last'].includes(k) && row[k] ? serial(row[k]) : k === 'time' ? timeNum(row[k]) : row[k] ?? '');
 
 // Checks a backup file's text. Returns its usable rows, or null when it is not one of ours.
 export function readBackup(text) {
@@ -343,7 +363,15 @@ export function restore(store, data, replace) {
 export async function sync(store, g) {
   store.load();
   const id = store.p.sheetId || await g.findOrCreate();
-  const tabs = await g.ensureTabs(id), sent = { ...store.p.queue }, raw = await g.read(id);
+  const tabs = await g.ensureTabs(id), sent = { ...store.p.queue }; let raw = await g.read(id);
+  // Someone's own extra column stands where Time belongs: Time is put in before it, and nothing of theirs is overwritten.
+  // Once this device has seen the Time column, a missing heading means it was renamed, which is reported below.
+  const top = (raw.Entries[0] || []).map(v => String(v).trim()), E = TABLES.Entries;
+  if (store.p.timeIn !== id && top[TIME_AT] !== 'Time' && E.heads.slice(0, TIME_AT).every((h, i) => top[i] === h)) {
+    const sheetId = tabs[E.tab];
+    await g.call(`${g.sheets}/${id}:batchUpdate`, 'POST', { requests: [{ insertDimension: { range: { sheetId, dimension: 'COLUMNS', startIndex: TIME_AT, endIndex: TIME_AT + 1 }, inheritFromBefore: false } }, ...timeColumn(sheetId)] });
+    raw = await g.read(id);
+  }
   const data = {}, rowAt = {}, updates = [], appends = {}, deletes = [];
   let bad = 0;
   for (const t of NAMES) {
@@ -372,7 +400,7 @@ export async function sync(store, g) {
   // Updates first, while row numbers are valid; then appends (always below the data) and bottom-up deletes in one atomic request.
   if (updates.length) await g.call(base + '/values:batchUpdate', 'POST', { valueInputOption: 'RAW', data: updates.map(([t, n, r]) => ({ range: `'${TABLES[t].tab}'!A${n}`, values: [cellsOf(t, r)] })) });
   // New rows carry their date and number formats, in case they land below the formatted part of the tab.
-  const FORMATS = { date: { type: 'DATE', pattern: 'ddd, d mmm yyyy' }, month: { type: 'DATE', pattern: 'mmmm yyyy' }, start: { type: 'DATE', pattern: 'mmmm yyyy' }, last: { type: 'DATE', pattern: 'mmmm yyyy' }, amount: { type: 'NUMBER', pattern: '#,##0' } };
+  const FORMATS = { time: TIME_FORMAT, date: { type: 'DATE', pattern: 'ddd, d mmm yyyy' }, month: { type: 'DATE', pattern: 'mmmm yyyy' }, start: { type: 'DATE', pattern: 'mmmm yyyy' }, last: { type: 'DATE', pattern: 'mmmm yyyy' }, amount: { type: 'NUMBER', pattern: '#,##0' } };
   const cell = (v, k) => v === '' ? {} : { userEnteredValue: typeof v === 'number' ? { numberValue: v } : { stringValue: String(v) }, ...(FORMATS[k] && { userEnteredFormat: { numberFormat: FORMATS[k] } }) };
   const sheetOf = t => tabs[TABLES[t].tab];
   const requests = Object.entries(appends).map(([t, rows]) => ({ appendCells: { sheetId: sheetOf(t), rows: rows.map(r => ({ values: cellsOf(t, r).map((v, i) => cell(v, TABLES[t].keys[i])) })), fields: 'userEnteredValue,userEnteredFormat.numberFormat' } }));
@@ -397,7 +425,7 @@ export async function sync(store, g) {
   store.load();
   for (const [k, o] of Object.entries(sent)) if (store.p.queue[k]?.tag === o.tag) delete store.p.queue[k];
   for (const o of Object.values(store.p.queue)) applyOp(data, o);
-  Object.assign(store.p, { data, sheetId: id, lastSync: Date.now() });
+  Object.assign(store.p, { data, sheetId: id, timeIn: id, lastSync: Date.now() });
   store.save();
   return { bad };
 }
