@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { ICONS } from './icons.js';
 import { ART } from './art.js';
+import { clockIn } from './clock.js';
 import { pdf, xlsx, clock12 } from './report.js';
 import { HELP } from './help.js';
 import { Store, Google, sync, queueAll, readBackup, restore, parseAmount, today, isoDate, shiftDay, shiftMonth, daysBetween, newest, total, same, uid, COLORS, P } from './store.js';
@@ -298,33 +299,19 @@ function calHtml(v) {
   return `<div class="calhead">${btn(icon('left'), 'calm', 'data-v="-1" aria-label="Previous month"', 'ib')}<b>${mName(m)}</b>${btn(icon('right'), 'calm', 'data-v="1" aria-label="Next month"', 'ib')}</div>
 <div class="calgrid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="calday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''}" aria-pressed="${d === v.date}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div>`;
 }
-// The small box for the time: one minute back or forward at the top, then the hour, the minutes, and AM or PM. A choice applies at once.
-const hhmm = t => /^\d\d:\d\d$/.test(t || '') ? [+t.slice(0, 2), +t.slice(3)] : null;
 const timeText = t => esc(clock12(t)) || '<span class="mute">Add time</span>';
-function timeHtml(v) {
-  const t = hhmm(v.time), one = (act, n, label, on, say) => `<button type="button" data-do="${act}" data-v="${n}" aria-pressed="${!!on}" aria-label="${say}">${label}</button>`;
-  return `<div class="calhead">${btn(icon('left'), 'tstep', 'data-v="-1" aria-label="One minute earlier"', 'ib')}<b aria-live="polite">${t ? clock12(v.time) : 'No time'}</b>${btn(icon('right'), 'tstep', 'data-v="1" aria-label="One minute later"', 'ib')}</div>
-<p class="wd">Hour</p><div class="calgrid six">${Array.from({ length: 12 }, (_, i) => one('thour', i + 1, i + 1, t && (t[0] % 12 || 12) === i + 1, `${i + 1} o’clock`)).join('')}</div>
-<p class="wd">Minutes</p><div class="calgrid six">${Array.from({ length: 12 }, (_, i) => one('tmin', i * 5, String(i * 5).padStart(2, '0'), t && t[1] === i * 5, `${i * 5} minutes`)).join('')}</div>
-<div class="ampm">${one('thalf', 0, 'AM', t && t[0] < 12, 'AM')}${one('thalf', 12, 'PM', t && t[0] > 11, 'PM')}</div>
-<div class="tend">${btn('Now', 'tnow', '', 'chip')}${btn('No time', 'tnone', '', 'chip')}${btn('Done', 'tdone', '', 'btn')}</div>`;
-}
-function setTime(t, from) {
-  ed.time = t; ed.timed = true; $('#timetext').innerHTML = timeText(t);
-  const p = $('#timepop'); p.innerHTML = timeHtml(ed); p.querySelector(`[data-do="${from.do}"]${from.v === undefined ? '' : `[data-v="${from.v}"]`}`)?.focus();
-}
-// What a press starts from when no time is set yet: the hour it is now.
-const timeNow = () => hhmm(ed.time) || [+clock().slice(0, 2), 0], asTime = (h, m) => [h, m].map(n => String(n).padStart(2, '0')).join(':');
+// Fills the small box with the round clock. A choice applies at once.
+const timeIn = p => clockIn(p, ed.time, clock, t => { ed.time = t; ed.timed = true; $('#timetext').innerHTML = timeText(t); }, () => { p.hidePopover(); $('#dlg [data-do=time]').focus(); });
 // Opens the calendar or the time as a small box on top of everything, below its button or above it when there is no room.
 let boxShut = {};
-function openBox(b, id, label, html) {
+function openBox(b, id, label, fill) {
   if (boxShut.id === id && Date.now() - boxShut.at < 350) return; // the press that just closed it
   let p = document.getElementById(id);
   if (!p) {
     p = document.createElement('div'); p.id = id; p.className = 'calpick'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', label);
     p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { boxShut = { id, at: Date.now() }; $(`#dlg [data-box=${id}]`)?.setAttribute('aria-expanded', 'false'); } });
   }
-  $('#dlg').append(p); p.innerHTML = html; p.showPopover(); b.setAttribute('aria-expanded', 'true');
+  $('#dlg').append(p); fill(p); p.showPopover(); b.setAttribute('aria-expanded', 'true');
   const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, up = r.bottom + h + 10 > innerHeight && r.top > h + 10;
   p.style.left = Math.max(10, Math.min(r.left, innerWidth - w - 10)) + 'px';
   p.style.top = (up ? r.top - h - 6 : Math.max(10, Math.min(r.bottom + 6, innerHeight - h - 10))) + 'px';
@@ -521,10 +508,7 @@ const act = {
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
   when: d => setDate(d.v),
-  cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', calHtml(ed)); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeHtml(ed)),
-  thour: d => { const [h, m] = timeNow(); setTime(asTime(d.v % 12 + (h > 11 ? 12 : 0), m), d); }, tmin: d => setTime(asTime(timeNow()[0], d.v), d), thalf: d => { const [h, m] = timeNow(); setTime(asTime(h % 12 + +d.v, m), d); },
-  tstep: d => { const t = hhmm(ed.time); if (!t) return setTime(clock(), d); const n = (t[0] * 60 + t[1] + +d.v + 1440) % 1440; setTime(asTime(Math.floor(n / 60), n % 60), d); },
-  tnow: d => setTime(clock(), d), tnone: d => { setTime('', d); act.tdone(); }, tdone: () => { $('#timepop').hidePopover(); $('#dlg [data-do=time]').focus(); },
+  cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', p => { p.innerHTML = calHtml(ed); }); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeIn),
   calm: d => { ed.calMonth = shiftMonth(ed.calMonth, +d.v); $('#calpop').innerHTML = calHtml(ed); $(`#calpop [data-do=calm][data-v="${d.v}"]`).focus(); },
   calday: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
