@@ -65,7 +65,7 @@ section { background: var(--card); border-radius: 16px; padding: 18px; margin-bo
 /* repeating expenses */
 .rrow { padding: 0; gap: 4px; } .rmain { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 9px 0; text-align: left; border-radius: 10px; } .rmain:hover { background: var(--soft); }
 .bell { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; color: var(--mute); flex: none; } .bell:hover { background: var(--soft); } .bell[aria-pressed=true] { color: var(--brand); background: var(--soft); }
-.repeats .empty { padding-bottom: 0; } #repbox .pill svg, .pills .pill > span > svg + svg { display: block; } #repbox { margin-top: -4px; } .nextdue { align-self: end; padding-bottom: 12px; }
+.repeats .empty { padding-bottom: 0; } .pills .pill > span > svg + svg { display: block; } #repbox { margin-top: -4px; } .nextdue { align-self: end; padding-bottom: 12px; }
 .named { display: inline-flex; align-items: center; gap: 8px; min-width: 0; text-align: left; } .named > svg { width: 20px; height: 20px; stroke-width: 1.9; color: var(--brand); } .named .face { width: 30px; height: 30px; border-radius: 9px; font-size: 14px; } .named .face svg:not(.art) { width: 16px; height: 16px; stroke-width: 2.1; } .pill :checked + span .named > svg { color: inherit; }
 .main { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; } .main small { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
 .tag { padding: 0 7px; border-radius: 6px; font-size: 13px; color: var(--ink); background: light-dark(color-mix(in srgb, var(--c) 16%, #fff), color-mix(in srgb, var(--c) 45%, #182322)); }
@@ -75,7 +75,8 @@ section { background: var(--card); border-radius: 16px; padding: 18px; margin-bo
 section > .btn { margin-top: 12px; }
 
 /* fields */
-input:is([type=text], [type=date]), select { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-height: 46px; font-size: 16px; color: var(--ink); }
+textarea { display: block; font-family: inherit; line-height: 1.5; resize: none; overflow: hidden; overflow-wrap: anywhere; margin-top: 5px; }
+input:is([type=text], [type=date]), select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-height: 46px; font-size: 16px; color: var(--ink); }
 select { cursor: pointer; text-overflow: ellipsis; } option { background: var(--card); }
 label { display: block; font-size: 14px; color: var(--mute); } label > input { margin-top: 5px; } ::placeholder { color: var(--mute); opacity: .75; }
 .big input { font-size: 22px; font-weight: 600; min-height: 54px; } .big ::placeholder { font-weight: 400; }

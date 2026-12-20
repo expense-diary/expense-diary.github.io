@@ -266,7 +266,13 @@ let onSave, ed = null, after = null;
 function open(html, save, state = null) {
   const d = $('#dlg'); onSave = save; ed = state; d.className = state ? 'wide' : '';
   d.innerHTML = `<form autocomplete="off" novalidate>${html}</form>`;
-  if (!d.open) d.showModal(); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
+  if (!d.open) d.showModal(); d.querySelectorAll('textarea').forEach(grow); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
+}
+// A note starts as one line and gets taller as the text needs more lines. The box's borders are added to the text's height.
+function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + 'px';
+  // While writing, keep the last line above the Save bar, which stays at the bottom of the window.
+  const bar = t === document.activeElement && t.closest('form')?.querySelector('.acts'), hidden = bar ? t.getBoundingClientRect().bottom + 8 - bar.getBoundingClientRect().top : 0;
+  if (hidden > 0) $('#dlg').scrollTop += hidden;
 }
 function closeDlg(made) { const f = after; after = null; if (f) f(made); else { ed = null; $('#dlg').close(); } return true; }
 const acts = (label, left = '') => `<div class="acts"><p class="err" role="alert"></p>${left ? `<span class="left">${left}</span>` : ''}${btn('Cancel', 'close')}<button class="btn">${label}</button></div>`;
@@ -329,7 +335,7 @@ function entryDialog(v) {
 <fieldset><legend>Spent on</legend><div class="pills">${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${add('group')}</div></fieldset>
 <fieldset><legend>Paid from</legend><div class="pills">${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${add('account')}</div></fieldset>
 <fieldset><legend>Category</legend><div class="pills small">${cats.map(c => pill('radio', 'category', c.name, named(c), c.name === v.category)).join('')}${add('category')}</div></fieldset>
-${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills" id="repbox">${pill('checkbox', 'repeat', '1', icon('repeat') + 'Repeat every month on this date', v.repeat, '', 'id="x-repeat"')}${v.repeat ? pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', v.remind, '', 'id="x-remind"') : ''}</div>`)}${field('Note (optional)', text('note', v.note, 'maxlength="300"'))}
+${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills" id="repbox">${pill('checkbox', 'repeat', '1', icon('repeat') + 'Repeat every month on this date', v.repeat, '', 'id="x-repeat"')}${v.repeat ? pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', v.remind, '', 'id="x-remind"') : ''}</div>`)}${field('Note (optional)', `<textarea name="note" rows="1" maxlength="300">${esc(v.note)}</textarea>`)}
 ${acts('Save', v.id ? del(rep ? 'rmrepeat' : 'delete', v.id) : '')}`, () => {
     const amount = parseAmount(v.amount);
     if (!(amount > 0)) return 'Enter an amount, for example 1500.';
@@ -526,6 +532,7 @@ $('#dlg').addEventListener('cancel', e => { if (after) { e.preventDefault(); clo
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f === 'q') { F.q = t.value; limit = 200; return render(); }
+  if (t.matches('textarea')) grow(t);
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'category') ed.picked = true;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
