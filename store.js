@@ -10,6 +10,8 @@ export const TABLES = {
   Repeats: { tab: 'Repeating', heads: ['Item', 'Category', 'Spent On', 'Paid From', 'Amount', 'Day of Month', 'Starts', 'Last Added', 'Remind', 'Note', 'ID'], keys: ['title', 'category', 'group', 'account', 'amount', 'day', 'start', 'last', 'remind', 'note', 'id'], widths: [200, 150, 110, 120, 100, 100, 130, 130, 80, 220, 90] },
   Settings: { tab: 'Settings', heads: ['Setting', 'Value'], keys: ['id', 'value'], widths: [150, 150], hidden: true },
 };
+// Expenses still to be paid. They count only once marked paid, when they move to Expenses. Last, so the other tabs keep their numbers.
+TABLES.Upcoming = { ...TABLES.Entries, tab: 'Upcoming' };
 const NAMES = Object.keys(TABLES);
 export const COLORS = ['#d9622b', '#2e8b57', '#c2417a', '#2f6fd0', '#b7791f', '#c8423b', '#7a4fc4', '#138086', '#4b55c4', '#8a5a3c', '#5c8a1e', '#a13d9b', '#566573'];
 // The categories the first version started with; only used to update profiles made back then.
@@ -89,7 +91,7 @@ function blank(email) {
 }
 export class Store {
   constructor(email) { this.email = email || 'local'; this.load(); }
-  load() { const raw = LS.getItem(P + this.email); if (raw) { this.p = JSON.parse(raw); if (!this.p.data.Amounts) this.upgrade(); for (const t of ['Settings', 'Repeats']) if (!this.p.data[t]) { this.p.data[t] = []; this.save(); } if (!this.p.v) this.rename(); if (this.p.v < 3) this.redraw(); if (this.p.v < 4) { this.p.v = 4; this.save(); const r = this.data.Categories.find(x => x.id === 'cat-17' && x.icon === 'people'); if (r) this.apply([{ op: 'put', table: 'Categories', row: { ...r, icon: 'piggy' } }]); }  } else { this.p = blank(this.email); this.save(); } }
+  load() { const raw = LS.getItem(P + this.email); if (raw) { this.p = JSON.parse(raw); if (!this.p.data.Amounts) this.upgrade(); for (const t of ['Settings', 'Repeats', 'Upcoming']) if (!this.p.data[t]) { this.p.data[t] = []; this.save(); } if (!this.p.v) this.rename(); if (this.p.v < 3) this.redraw(); if (this.p.v < 4) { this.p.v = 4; this.save(); const r = this.data.Categories.find(x => x.id === 'cat-17' && x.icon === 'people'); if (r) this.apply([{ op: 'put', table: 'Categories', row: { ...r, icon: 'piggy' } }]); }  } else { this.p = blank(this.email); this.save(); } }
   // Profiles from older versions: start again if never used, otherwise carry everything over.
   upgrade() {
     if (!this.pending && !this.p.sheetId) this.p = blank(this.email);
@@ -171,7 +173,7 @@ export class Store {
     const ops = [{ op: 'put', table, row }];
     if (!old || old === row.name) return ops;
     const k = { Categories: 'category', Groups: 'group', Accounts: 'account' }[table];
-    for (const t of ['Entries', 'Repeats']) for (const r of this.data[t]) if (r[k] === old) ops.push({ op: 'put', table: t, row: { ...r, [k]: row.name } });
+    for (const t of ['Entries', 'Repeats', 'Upcoming']) for (const r of this.data[t]) if (r[k] === old) ops.push({ op: 'put', table: t, row: { ...r, [k]: row.name } });
     if (table === 'Accounts') for (const r of this.data.Amounts) if (r.account === old) ops.push({ op: 'del', table: 'Amounts', row: { id: r.id } }, this.amountOp(r.month, row.name, r.amount));
     return ops;
   }
@@ -182,7 +184,7 @@ export class Store {
     const starts = [], inside = []; for (const [k, x] of seen) if (k.startsWith(q)) starts.push(x); else if (k.includes(' ' + q)) inside.push(x);
     return [...starts, ...inside].slice(0, max);
   }
-  uses(table, name) { const k = table === 'Groups' ? 'group' : 'account'; return [...this.data.Entries, ...this.data.Repeats].filter(r => r[k] === name).length; }
+  uses(table, name) { const k = table === 'Groups' ? 'group' : 'account'; return [...this.data.Entries, ...this.data.Repeats, ...this.data.Upcoming].filter(r => r[k] === name).length; }
   // The date a repeating expense falls on in a month; the 31st becomes the last day of a shorter month.
   dueIn(r, m) { const [y, k] = m.split('-').map(Number); return `${m}-${String(Math.min(r.day, new Date(y, k, 0).getDate())).padStart(2, '0')}`; }
   // The next date it is still waiting for: the month after the last one added, or the month it starts.
@@ -217,7 +219,7 @@ export function modern(d) {
   const flat = d.Entries.filter(r => (r.type || 'Expense') === 'Expense').map(({ type, to, ...r }) => ({ group: '', ...r })), now = today(), month = now.slice(0, 7);
   const start = a => d.Entries.reduce((t, r) => t + (r.type === 'Income' && r.account === a.name ? r.amount : r.type !== 'Transfer' ? 0 : r.to === a.name ? r.amount : r.account === a.name ? -r.amount : 0), a.opening || 0);
   const Amounts = d.Accounts.map(a => ({ month, account: a.name, amount: start(a) && cents(start(a) - total(flat.filter(r => r.account === a.name && r.date <= now && !r.date.startsWith(month)))), id: amountId(month, a.name) })).filter(r => r.amount > 0);
-  return { Entries: flat, Groups: d.Groups || blank('').data.Groups, Categories: d.Categories.filter(c => c.type !== 'Income').map(({ type, ...c }) => c), Accounts: d.Accounts.map(({ opening, ...a }) => a), Amounts, Settings: d.Settings || [], Repeats: d.Repeats || [] };
+  return { Entries: flat, Groups: d.Groups || blank('').data.Groups, Categories: d.Categories.filter(c => c.type !== 'Income').map(({ type, ...c }) => c), Accounts: d.Accounts.map(({ opening, ...a }) => a), Amounts, Settings: d.Settings || [], Repeats: d.Repeats || [], Upcoming: d.Upcoming || [] };
 }
 
 function applyOp(data, { op, table, row }) {
@@ -276,12 +278,12 @@ export class Google {
       requests.push({ addBanding: { bandedRange: { range: { sheetId, startRowIndex: 0, startColumnIndex: 0, endColumnIndex: heads.length }, rowProperties: { headerColorStyle: { rgbColor: color('#1b5e55') }, firstBandColorStyle: { rgbColor: color('#ffffff') }, secondBandColorStyle: { rgbColor: color('#f1f6f5') } } } } });
       const fmt = (k, numberFormat) => col(k) >= 0 && requests.push({ repeatCell: { range: range(k), cell: { userEnteredFormat: { numberFormat, horizontalAlignment: k === 'amount' ? 'RIGHT' : 'LEFT' } }, fields: 'userEnteredFormat(numberFormat,horizontalAlignment)' } });
       fmt('amount', { type: 'NUMBER', pattern: '#,##0' });
-      if (n === 'Entries') { fmt('date', { type: 'DATE', pattern: 'ddd, d mmm yyyy' }); fmt('time', TIME_FORMAT); }
+      if (n === 'Entries' || n === 'Upcoming') { fmt('date', { type: 'DATE', pattern: 'ddd, d mmm yyyy' }); fmt('time', TIME_FORMAT); }
       if (n === 'Amounts') fmt('month', { type: 'DATE', pattern: 'mmmm yyyy' });
       if (n === 'Repeats') { fmt('start', { type: 'DATE', pattern: 'mmmm yyyy' }); fmt('last', { type: 'DATE', pattern: 'mmmm yyyy' }); }
       // Typing in the sheet offers the lists from the other tabs.
       const pick = (k, t) => lists.push({ setDataValidation: { range: range(k), rule: { condition: { type: 'ONE_OF_RANGE', values: [{ userEnteredValue: `='${t}'!A2:A` }] }, showCustomUi: true, strict: false } } });
-      if (n === 'Entries') { pick('category', 'Categories'); pick('group', 'Groups'); pick('account', 'Accounts'); }
+      if (n === 'Entries' || n === 'Upcoming') { pick('category', 'Categories'); pick('group', 'Groups'); pick('account', 'Accounts'); }
       if (n === 'Amounts') pick('account', 'Accounts');
       if (n === 'Repeats') { pick('category', 'Categories'); pick('group', 'Groups'); pick('account', 'Accounts'); }
     });
@@ -316,7 +318,7 @@ function readRow(table, cells, seen) {
     r.month = typeof r.month === 'number' ? parseDate(r.month).slice(0, 7) : String(r.month).trim(); r.amount = parseAmount(r.amount); r.id = amountId(r.month, r.account);
     return !/^\d{4}-\d\d$/.test(r.month) || !r.account || !(r.amount > 0) ? { bad: true } : seen.has(r.id) ? { bad: false } : r;
   }
-  if (table === 'Entries') {
+  if (table === 'Entries' || table === 'Upcoming') {
     r.date = parseDate(r.date); r.time = parseTime(r.time); r.amount = parseAmount(r.amount);
     if (!r.date || !(r.amount > 0)) return { bad: true };
   } else if (!r.name) return { bad: true };
@@ -334,7 +336,7 @@ const cellsOf = (table, row) => TABLES[table].keys.map(k => ['date', 'month', 's
 export function readBackup(text) {
   let j; try { j = JSON.parse(text); } catch { return null; }
   if (j && ['Entries', 'Categories', 'Accounts'].every(t => Array.isArray(j[t])) && !j.Amounts) try { j = modern(j); } catch { return null; }
-  if (j && typeof j === 'object') for (const t of ['Settings', 'Repeats']) j[t] ??= []; // backups from before these existed
+  if (j && typeof j === 'object') for (const t of ['Settings', 'Repeats', 'Upcoming']) j[t] ??= []; // backups from before these existed
   if (!j || NAMES.some(t => !Array.isArray(j[t]))) return null;
   const data = {}; let bad = 0;
   for (const t of NAMES) {

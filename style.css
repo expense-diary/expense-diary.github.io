@@ -94,7 +94,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } legend { font-size: 14px; colo
 .tickbar { display: grid; gap: 14px; } .allcat { padding-left: 5px !important; }
 @media (min-width: 760px) { .tickbar { grid-template-columns: auto minmax(0, 1fr); gap: 14px 44px; } }
 /* Transactions: the list first, the repeats below it; side by side on a PC. */
-.txgrid { display: grid; gap: 14px; align-items: start; grid-template-columns: minmax(0, 1fr); margin-bottom: 14px; } .txgrid > section { margin: 0; }
+.txgrid { display: grid; gap: 14px; align-items: start; grid-template-columns: minmax(0, 1fr); margin-bottom: 14px; } .txgrid > section, .side > section { margin: 0; }
 @media (min-width: 1080px) { .txgrid { grid-template-columns: minmax(0, 1fr) 360px; } .torepeats { display: none !important; } }
 .tools { display: flex; gap: 8px; margin-bottom: 12px; } .tools .find { flex: 1; min-width: 0; } .tools .find input { margin: 0; } .tools .find svg { top: 13px; }
 .filterbtn { position: relative; width: 48px; height: 46px; display: grid; place-items: center; flex: none; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--brand); } .filterbtn:hover, .filterbtn[aria-expanded=true] { background: var(--soft); border-color: var(--brand); }
@@ -124,6 +124,15 @@ dialog::backdrop { background: #0008; } dialog h2 { font-size: 19px; } dialog fo
 .calpick { position: fixed; inset: auto; margin: 0; width: min(300px, calc(100vw - 20px)); padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: light-dark(#fff, #1f2d2b); color: var(--ink); box-shadow: 0 10px 34px #0006; }
 .calpick .calgrid button { min-height: 34px; font-size: 14.5px; }
 .timebtn { flex: 1 1 140px; }
+/* kinds of expense, and the Upcoming list */
+.pills.types { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; } .types .pill { flex: 1 1 auto; min-width: 0; } .types .info { margin: 0 0 0 -6px; } .types .pill > span { justify-content: center; padding-inline: 8px; font-size: 14.5px; white-space: nowrap; }
+@media (max-width: 400px) { .types .pill > span { padding-inline: 6px; font-size: 13.5px; } } @media (max-width: 360px) { .types .info { display: none; } .types .pill > span { padding-inline: 4px; font-size: 12.5px; } } .types .pill svg { display: none; } .subnote { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; } .subnote svg { color: var(--brand); width: 18px; height: 18px; } #repbox:empty { display: none; }
+.side { display: grid; gap: 14px; align-content: start; min-width: 0; } .upcoming .main .over { color: var(--over); } .paybtn { color: var(--brand); } .paybtn:hover { background: var(--soft); }
+/* the calculator beside the amount */
+.amtbox { position: relative; display: block; margin-top: 5px; } .amtbox input { margin-top: 0; padding-right: 52px; } .calcbtn { position: absolute; right: 5px; top: 50%; translate: 0 -50%; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 9px; color: var(--brand); } .calcbtn:hover, .calcbtn[aria-expanded=true] { background: var(--soft); }
+#calcpop { width: 272px; padding: 12px; max-height: calc(100dvh - 20px); overflow: auto; scrollbar-width: none; } @media (max-height: 480px) { #calcpop { padding: 8px; } #calcpop :is(.calc, .ckeys) { gap: 4px; } #calcpop .ckeys button { min-height: 0; height: 34px; font-size: 16px; } #calcpop .cshow { padding-block: 4px; } #calcpop .cx { font-size: 12px; } #calcpop .cv { font-size: 19px; } #calcpop .calc > .btn { min-height: 0; height: 38px; padding-block: 0; } } .calc { display: grid; gap: 10px; } .cshow { display: grid; justify-items: end; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--bg); overflow: hidden; } .cx { color: var(--mute); font-size: 14px; max-width: 100%; overflow-wrap: anywhere; text-align: right; } .cv { font-size: 28px; font-weight: 650; line-height: 1.15; }
+.ckeys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .ckeys button { min-height: 46px; border-radius: 12px; background: var(--soft); color: var(--ink); font-size: 19px; font-weight: 600; text-align: center; } .ckeys button:hover { filter: brightness(1.08); } .ckeys .op { color: var(--brand); } .ckeys .fn { color: var(--over); font-size: 16px; } .ckeys [data-k="="] { grid-row: span 2; background: var(--brand); color: var(--on); } .ckeys [data-k="0"] { grid-column: span 1; }
+.calc > .btn:disabled { opacity: .5; cursor: default; }
 /* the round clock */
 #timepop { width: 254px; padding: 16px; max-height: calc(100dvh - 20px); overflow: auto; scrollbar-width: none; } .tp { display: flex; flex-direction: column; gap: 13px; user-select: none; }
 .tp-top { display: flex; align-items: center; justify-content: center; gap: 5px; } .tp-top > i { font-size: 28px; font-style: normal; font-weight: 600; color: var(--mute); }

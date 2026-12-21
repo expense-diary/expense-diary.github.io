@@ -107,7 +107,7 @@ function change(ops) {
 /* ---------- pieces ---------- */
 const PATHS = {
   home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  plus: 'M12 5v14M5 12h14', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7.500V12l3 2', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+  plus: 'M12 5v14M5 12h14', calc: 'M6 3h12v18H6zM9 6.500h6M9 11h.01M12 11h.01M15 11h.01M9 14.500h.01M12 14.500h.01M15 14.500h.01M9 18h.01M12 18h.01M15 18h.01', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7.500V12l3 2', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 // Three looks for the same icons, chosen in Settings and kept on this device.
@@ -181,6 +181,13 @@ function versusLine() {
 }
 const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 // Expenses that add themselves each month, with a bell to be reminded the day before.
+// Expenses still to be paid, soonest first, each with a button to mark it paid.
+function upcomingList() {
+  const l = [...store.data.Upcoming].sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+  if (!l.length) return '';
+  return `<section class="repeats upcoming"><div class="head"><h2>Upcoming${tip('upcoming')}</h2><span class="mute">${fmt(total(l))}</span></div>
+${l.map(r => { const c = store.category(r.category), late = r.date < now, when = r.date === now ? 'Due today' : (late ? 'Was due ' : 'Due ') + date(r.date, { day: 'numeric', month: 'short' }); return `<div class="row rrow"><button type="button" class="rmain" data-do="upcoming" data-id="${esc(r.id)}">${face(c.icon, c.color)}<span class="main">${esc(r.title || c.name)}<small>${tag(r.group)}<span class="${late ? 'over' : ''}">${when}${r.time ? ', ' + esc(clock12(r.time)) : ''}</span></small></span><span class="amt">${fmt(r.amount)}</span></button><button type="button" class="bell paybtn" data-do="paid" data-id="${esc(r.id)}" aria-label="Mark ${esc(r.title || c.name)} as paid" title="Mark as paid">${icon('check')}</button></div>`; }).join('')}</section>`;
+}
 function repeatList() {
   const l = [...store.data.Repeats].sort((a, b) => store.nextDue(a).localeCompare(store.nextDue(b)));
   return `<section class="repeats"><div class="head"><h2>Repeating monthly${tip('repeats')}</h2>${btn(icon('plus') + 'New', 'newrepeat', '', 'chip')}</div>
@@ -206,7 +213,7 @@ const views = {
 <div class="txgrid"><section class="txlist"><div class="head"><div class="hero"><span class="mute">Spent${tip('list')}</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div></div>
 <div class="tools"><label class="find"><span class="sr">Search</span>${icon('search')}<input type="text" id="f-q" data-f="q" placeholder="Search all months" value="${esc(F.q)}"></label><button type="button" class="filterbtn" id="f-btn" data-do="filters" aria-haspopup="dialog" aria-expanded="${!!$('#filterpop')?.matches(':popover-open')}" aria-label="Filter by category${F.category ? ': ' + esc(F.category) : ''}" title="Filter by category">${icon('filter')}${F.category ? '<i></i>' : ''}</button><button type="button" class="filterbtn torepeats" data-do="torepeats" aria-label="Go to repeating expenses" title="Repeating monthly">${icon('repeat')}</button></div>
 ${q || F.category ? `<div class="chips on">${F.category ? `<button type="button" class="chip active" data-do="unfilter" aria-label="Remove the category filter">${named(store.category(F.category))}${icon('x')}</button>` : ''}${btn('Clear all', 'clear', '', 'link')}</div>` : ''}${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section>
-${repeatList()}</div>`];
+<div class="side">${upcomingList()}${repeatList()}</div></div>`];
   },
   // One group or one account.
   detail() {
@@ -285,7 +292,7 @@ const last = (k, list) => { const v = LS.getItem('daily:' + k); return list.some
 const clock = () => new Date().toTimeString().slice(0, 5);
 function newEntry() {
   const at = k => page === 'detail' && detail.k === k && detail.v; after = null;
-  entryDialog({ date: now, time: clock(), title: '', category: '', group: at('group') || last('group', store.groups), account: at('account') || last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '' });
+  entryDialog({ type: 'default', date: now, time: clock(), title: '', category: '', group: at('group') || last('group', store.groups), account: at('account') || last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '' });
 }
 // When it was: quick buttons, a button that opens a small calendar beside it, and the time.
 function dateBlock(v) {
@@ -298,6 +305,26 @@ function calHtml(v) {
   for (let d = start; d <= to || days.length % 7; d = shiftDay(d, 1)) days.push(d);
   return `<div class="calhead">${btn(icon('left'), 'calm', 'data-v="-1" aria-label="Previous month"', 'ib')}<b>${mName(m)}</b>${btn(icon('right'), 'calm', 'data-v="1" aria-label="Next month"', 'ib')}</div>
 <div class="calgrid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="calday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''}" aria-pressed="${d === v.date}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div>`;
+}
+// A small calculator beside the amount. It starts from what is typed there, and "Use" puts the answer in.
+const OPS = '+−×÷', KEYS = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '00', '.'];
+function calcIn(p) {
+  let x = String($('#dlg [name=amount]').value).replace(/[,\s]/g, '').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+  const value = () => { const s = OPS.includes(x.at(-1)) ? x.slice(0, -1) : x; return s ? parseAmount(s) : 0; };
+  const paint = () => { const v = value(), ok = !Number.isNaN(v); p.querySelector('.cx').textContent = x || '0'; p.querySelector('.cv').textContent = ok ? fmt(v) : '–'; const u = p.querySelector('[data-k=use]'); u.disabled = !ok || !(v > 0); u.textContent = ok && v > 0 ? 'Use ' + fmt(v) : 'Use'; };
+  const press = k => {
+    if (k === 'C') x = ''; else if (k === '⌫') x = x.slice(0, -1);
+    else if (k === '=') { const v = value(); if (!Number.isNaN(v)) x = v ? String(v) : ''; }
+    else if (k === 'use') { const v = value(); if (!(v > 0)) return; const i = $('#dlg [name=amount]'); i.value = ed.amount = String(v); $('#dlg .err').textContent = ''; p.hidePopover(); i.focus(); return; }
+    else if (OPS.includes(k)) { if (!x && k !== '−') return; x = OPS.includes(x.at(-1)) ? x.slice(0, -1) + k : x + k; }
+    else if (k === '.') { if (!/\.\d*$/.test(x)) x += /\d$/.test(x) ? '.' : '0.'; }
+    else { if (/\.\d\d$/.test(x)) return; x += k; }
+    paint();
+  };
+  p.innerHTML = `<div class="calc"><div class="cshow"><span class="cx"></span><b class="cv" aria-live="polite"></b></div><div class="ckeys">${KEYS.map(k => `<button type="button" data-k="${k}" class="${OPS.includes(k) || k === '=' ? 'op' : /[C⌫]/.test(k) ? 'fn' : ''}" aria-label="${{ C: 'Clear', '⌫': 'Delete', '÷': 'Divide', '×': 'Times', '−': 'Minus', '+': 'Plus', '=': 'Equals' }[k] || k}">${k}</button>`).join('')}</div><button type="button" class="btn" data-k="use">Use</button></div>`;
+  p.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) press(k); };
+  p.onkeydown = e => { const k = { Enter: 'use', Backspace: '⌫', Delete: 'C', Escape: '', '*': '×', '/': '÷', '-': '−', '+': '+', '=': '=', '.': '.' }[e.key] ?? (/^\d$/.test(e.key) ? e.key : ''); if (k) { e.preventDefault(); press(k); } };
+  paint();
 }
 const timeText = t => esc(clock12(t)) || '<span class="mute">Add time</span>';
 // Fills the small box with the round clock. A choice applies at once.
@@ -319,7 +346,10 @@ function openBox(b, id, label, fill) {
 }
 // A new expense takes the time now while its date is today. For another day that would be wrong, so it is left empty, unless a time was chosen.
 const setDate = d => { ed.date = d; if (!ed.id && !ed.timed) ed.time = d === now ? clock() : ''; redate(); };
-const redate = () => { $('#datebox').outerHTML = dateBlock(ed); };
+const redate = () => { $('#datebox').outerHTML = dateBlock(ed); const s = $('#repbox'); if (s) s.innerHTML = subBox(ed); };
+// The three kinds of a new expense. A subscription is written now and then adds itself every month.
+const TYPES = [['default', 'Default'], ['upcoming', 'Upcoming'], ['subscription', 'Subscription']];
+const subBox = v => v.type !== 'subscription' ? '' : `<p class="mute subnote">${icon('repeat')}Added by itself on the ${nth(+v.date.slice(8))} of every month.</p><div class="pills">${pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', v.remind, '', 'id="x-remind"')}</div>`;
 // Day of the month and the bell, for a repeating expense.
 function repeatBlock(v) {
   const next = store.nextDue({ ...v, day: +v.day });
@@ -335,14 +365,15 @@ function newRepeat() {
 function entryDialog(v) {
   const cats = [...store.data.Categories]; if (v.category && !cats.some(c => c.name === v.category)) cats.push(store.category(v.category));
   const add = (k, what) => btn(icon('plus') + 'New', 'newin', `data-v="${k}" aria-label="New ${k}"`, 'newpill');
-  const rep = v.kind === 'repeat', from = !rep && v.id?.startsWith('rep-') && store.data.Repeats.find(r => v.id.startsWith(`rep-${r.id}-`));
-  open(`<h2>${rep ? (v.id ? 'Edit repeating expense' : 'New repeating expense') + tip('repeat') : (v.id ? 'Edit' : 'Add') + ' expense' + tip('entry')}</h2>${from ? `<p class="mute">Added by itself from the repeating expense “${esc(from.title || from.category)}”. Changing it here changes only this month.</p>` : ''}
-<div class="pair top">${field('Amount (PKR)', text('amount', v.amount, 'inputmode="decimal" placeholder="0" autofocus'), 'big')}${field('What is it?', text('title', v.title, 'maxlength="80" placeholder="Milk, petrol" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list"'), 'big')}<div id="sugg" role="listbox" aria-label="Earlier items" hidden></div></div>
+  const rep = v.kind === 'repeat', up = v.table === 'Upcoming', from = !rep && v.id?.startsWith('rep-') && store.data.Repeats.find(r => v.id.startsWith(`rep-${r.id}-`));
+  open(`<h2>${rep ? (v.id ? 'Edit repeating expense' : 'New repeating expense') + tip('repeat') : (up ? 'Upcoming expense' : (v.id ? 'Edit' : 'Add') + ' expense') + tip(up ? 'upcoming' : 'entry')}</h2>${from ? `<p class="mute">Added by itself from the repeating expense “${esc(from.title || from.category)}”. Changing it here changes only this month.</p>` : ''}
+<div class="pair top">${field('Amount (PKR)', `<span class="amtbox">${text('amount', v.amount, 'inputmode="decimal" placeholder="0" autofocus')}${btn(icon('calc'), 'calc', 'data-box="calcpop" aria-haspopup="dialog" aria-expanded="false" aria-label="Calculator" title="Calculator"', 'calcbtn')}</span>`, 'big')}${field('What is it?', text('title', v.title, 'maxlength="80" placeholder="Milk, petrol" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list"'), 'big')}<div id="sugg" role="listbox" aria-label="Earlier items" hidden></div></div>
+${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills types" role="radiogroup" aria-label="Kind of expense">${tip('types')}${TYPES.map(([k, n]) => pill('radio', 'type', k, n, v.type === k, '', `id="ty-${k}"`)).join('')}</div>` + `<div id="repbox">${subBox(v)}</div>`)}
 <fieldset><legend>Spent on</legend><div class="pills">${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${add('group')}</div></fieldset>
 <fieldset><legend>Paid from</legend><div class="pills">${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${add('account')}</div></fieldset>
 <fieldset><legend>Category</legend><div class="pills small">${cats.map(c => pill('radio', 'category', c.name, named(c), c.name === v.category)).join('')}${add('category')}</div></fieldset>
-${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills" id="repbox">${pill('checkbox', 'repeat', '1', icon('repeat') + 'Repeat every month on this date', v.repeat, '', 'id="x-repeat"')}${v.repeat ? pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', v.remind, '', 'id="x-remind"') : ''}</div>`)}${field('Note (optional)', `<textarea name="note" rows="1" maxlength="300">${esc(v.note)}</textarea>`)}
-${acts('Save', v.id ? del(rep ? 'rmrepeat' : 'delete', v.id) : '')}`, () => {
+${field('Note (optional)', `<textarea name="note" rows="1" maxlength="300">${esc(v.note)}</textarea>`)}
+${acts('Save', v.id ? (up ? btn(icon('check') + 'Paid', 'paid', `data-id="${esc(v.id)}"`, 'btn alt') : '') + del(rep ? 'rmrepeat' : up ? 'rmupcoming' : 'delete', v.id) : '')}`, () => {
     const amount = parseAmount(v.amount);
     if (!(amount > 0)) return 'Enter an amount, for example 1500.';
     if (!v.category) return 'Choose a category.';
@@ -354,7 +385,7 @@ ${acts('Save', v.id ? del(rep ? 'rmrepeat' : 'delete', v.id) : '')}`, () => {
       toast(v.id ? 'Saved' : `Added. It will be added by itself on ${date(store.nextDue(row), { day: 'numeric', month: 'short' })}`); autoRepeat(); return;
     }
     if (!v.date) return 'Choose a date.';
-    if (!v.id && v.repeat) {
+    if (!v.id && v.type === 'subscription') {
       // This month's expense is written now; the repeat carries on from next month.
       const rid = uid(), m = v.date.slice(0, 7), r = { title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, day: +v.date.slice(8), start: m, last: m, remind: v.remind ? 'Yes' : '', note: v.note.trim(), id: rid };
       if (!change([{ op: 'put', table: 'Repeats', row: r }, { op: 'put', table: 'Entries', row: { date: v.date, title: r.title, category: r.category, group: r.group, account: r.account, amount, note: r.note, id: `rep-${rid}-${m}`, time: v.time } }])) return 'Not saved.';
@@ -362,8 +393,9 @@ ${acts('Save', v.id ? del(rep ? 'rmrepeat' : 'delete', v.id) : '')}`, () => {
     }
     const row = { date: v.date, title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, note: v.note.trim(), id: v.id || uid(), time: v.time }, s = store;
     if (!v.id) { LS.setItem('daily:account', row.account); LS.setItem('daily:group', row.group); }
-    if (!change([{ op: 'put', table: 'Entries', row }])) return 'Not saved.';
-    v.id ? toast('Saved') : toast(`${rs(amount)} added to ${row.group}${row.date === now ? '' : ', ' + dName(row.date)}`, () => { if (s === store) change([{ op: 'del', table: 'Entries', row: { id: row.id } }]); });
+    const table = up || (!v.id && v.type === 'upcoming') ? 'Upcoming' : 'Entries';
+    if (!change([{ op: 'put', table, row }])) return 'Not saved.';
+    v.id ? toast('Saved') : toast(table === 'Upcoming' ? `${rs(amount)} upcoming on ${dName(row.date)}. It counts once you mark it paid.` : `${rs(amount)} added to ${row.group}${row.date === now ? '' : ', ' + dName(row.date)}`, () => { if (s === store) change([{ op: 'del', table, row: { id: row.id } }]); });
   }, v);
 }
 // The amount an account starts a month with. It belongs to that month only and is not a transaction.
@@ -504,11 +536,18 @@ const act = {
   newrepeat: () => newRepeat(),
   repeat: d => { const r = find('Repeats', d.id); if (r) { after = null; entryDialog({ ...r, kind: 'repeat', remind: r.remind === 'Yes' }); } },
   bell: d => { const r = find('Repeats', d.id); if (r) { change([{ op: 'put', table: 'Repeats', row: { ...r, remind: r.remind === 'Yes' ? '' : 'Yes' } }]); toast(r.remind === 'Yes' ? 'Reminder off' : 'You will be reminded a day before'); } },
+  upcoming: d => { const r = find('Upcoming', d.id); if (r) { after = null; entryDialog({ ...r, time: r.time || '', table: 'Upcoming' }); } },
+  rmupcoming: d => remove('Upcoming', d.id, 'Upcoming expense deleted'),
+  // Paid: it moves to the expenses, dated now, and counts from then on.
+  paid: d => {
+    const r = find('Upcoming', d.id), s = store; if (!r) return; const row = { ...r, date: now, time: clock() }; after = null; if ($('#dlg').open) closeDlg();
+    if (change([{ op: 'del', table: 'Upcoming', row: { id: r.id } }, { op: 'put', table: 'Entries', row }])) toast(`${rs(r.amount)} paid and added to ${r.group}`, () => { if (s === store) change([{ op: 'del', table: 'Entries', row: { id: r.id } }, { op: 'put', table: 'Upcoming', row: r }]); });
+  },
   rmrepeat: d => remove('Repeats', d.id, 'Repeating expense stopped. Expenses already added stay.'),
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
   when: d => setDate(d.v),
-  cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', p => { p.innerHTML = calHtml(ed); }); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeIn),
+  cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', p => { p.innerHTML = calHtml(ed); }); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeIn), calc: (d, b) => openBox(b, 'calcpop', 'Calculator', calcIn),
   calm: d => { ed.calMonth = shiftMonth(ed.calMonth, +d.v); $('#calpop').innerHTML = calHtml(ed); $(`#calpop [data-do=calm][data-v="${d.v}"]`).focus(); },
   calday: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
@@ -542,7 +581,7 @@ document.addEventListener('input', e => {
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'category') ed.picked = true;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
-    if (ed && t.name === 'repeat') { ed.repeat = t.checked; ed.remind = t.checked; $('#repbox').outerHTML = `<div class="pills" id="repbox">${pill('checkbox', 'repeat', '1', icon('repeat') + 'Repeat every month on this date', ed.repeat, '', 'id="x-repeat"')}${ed.repeat ? pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', ed.remind, '', 'id="x-remind"') : ''}</div>`; $('#x-repeat').focus(); }
+    if (ed && t.name === 'type') { if (t.value === 'subscription' && ed.remind === undefined) ed.remind = true; $('#repbox').innerHTML = subBox(ed); }
     if (ed && t.name === 'remind') ed.remind = t.checked;
     if (ed && t.name === 'day') { ed.day = +t.value; ed.start = store.dueIn({ day: ed.day }, now.slice(0, 7)) >= now || ed.last ? ed.start : shiftMonth(now.slice(0, 7), 1); $('.nextdue').textContent = 'Next: ' + date(store.nextDue({ ...ed, day: ed.day }), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
     if (t.name === 'color') $('#dlg .icons')?.style.setProperty('--c', t.value); }
