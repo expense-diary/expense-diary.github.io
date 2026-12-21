@@ -114,7 +114,11 @@ tbody button { min-height: 32px; color: var(--brand); font-weight: 600; text-dec
 
 /* windows */
 dialog { margin: auto; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); padding: 20px 20px 0; width: min(460px, calc(100vw - 20px)); max-height: 94dvh; overflow: auto; overscroll-behavior: contain; } dialog.wide { width: min(660px, calc(100vw - 20px)); }
-dialog::backdrop { background: #0008; } dialog h2 { font-size: 19px; } dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; }
+dialog::backdrop { background: #0008; }
+/* the expense window takes the whole screen, its form in a readable column */
+dialog.full { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; padding: env(safe-area-inset-top) 16px 0; animation: fullin .3s cubic-bezier(.2, .9, .25, 1); } @keyframes fullin { from { opacity: 0; transform: translateY(28px); } }
+dialog.full form { max-width: 720px; margin: 0 auto; } .fullhead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 10px 0 6px; background: var(--card); } .fullhead h2 { font-size: 21px; } .fullhead .ib { flex: none; }
+@media (min-width: 640px) { dialog.full { padding-inline: 28px; } } @media (prefers-reduced-motion: reduce) { dialog.full { animation: none; } } dialog h2 { font-size: 19px; } dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; }
 .pair { display: grid; gap: 15px; } .pair.top { grid-template-columns: 2fr 3fr; gap: 10px; } .pair.top { position: relative; }
 #sugg { position: absolute; z-index: 2; top: calc(100% + 4px); left: 0; right: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; box-shadow: 0 10px 30px #0006; } #sugg[hidden] { display: none; }
 #sugg button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 8px; border-radius: 10px; color: var(--ink); font-size: 16px; } #sugg button:hover, #sugg [aria-selected=true] { background: var(--soft); }
@@ -123,7 +127,20 @@ dialog::backdrop { background: #0008; } dialog h2 { font-size: 19px; } dialog fo
 .datebtn { flex: 1 1 190px; display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 8px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; font-size: 15.5px; color: var(--ink); } .datebtn span { flex: 1; } .datebtn svg { color: var(--brand); } .datebtn > svg:last-child { color: var(--mute); transition: transform .15s; } .datebtn[aria-expanded=true] { border-color: var(--brand); } .datebtn[aria-expanded=true] > svg:last-child { transform: rotate(180deg); }
 .calpick { position: fixed; inset: auto; margin: 0; width: min(300px, calc(100vw - 20px)); padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: light-dark(#fff, #1f2d2b); color: var(--ink); box-shadow: 0 10px 34px #0006; }
 .calpick .calgrid button { min-height: 34px; font-size: 14.5px; }
-.timebtn { flex: 1 1 140px; }
+.timebtn { flex: 1 1 140px; } .datebtn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } @media (max-width: 420px) { .datebtn { gap: 7px; padding-inline: 10px; font-size: 15px; } .datebtn:not(.timebtn) { flex-basis: 150px; } .timebtn { flex-basis: 120px; } }
+/* "More" categories: a sheet that slides up on a phone and grows in the middle on a PC */
+.morepill { border-style: solid; } .morepill .mute { font-weight: 500; }
+#catpop { position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: 82dvh; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 22px 22px 0 0; background: var(--card); color: var(--ink); padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px #0007;
+  transform: translateY(100%); transition: transform .42s cubic-bezier(.22, 1, .36, 1), overlay .42s allow-discrete, display .42s allow-discrete; }
+#catpop:popover-open { transform: none; } @starting-style { #catpop:popover-open { transform: translateY(100%); } }
+#catpop::backdrop { background: #0000; transition: background .35s, overlay .42s allow-discrete, display .42s allow-discrete; } #catpop:popover-open::backdrop { background: #0008; } @starting-style { #catpop:popover-open::backdrop { background: #0000; } }
+#catpop .head { margin-bottom: 10px; } .cattiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 12px 6px; }
+.cattile { display: grid; justify-items: center; gap: 6px; padding: 6px 2px; border-radius: 14px; min-width: 0; color: var(--ink); } .cattile:hover { background: var(--soft); }
+.cattile .face { width: 58px; height: 58px; border-radius: 17px; font-size: 30px; } .cattile .face svg:not(.art) { width: 28px; height: 28px; } .cattile > span:last-child { font-size: 12.5px; line-height: 1.25; max-width: 100%; overflow: hidden; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.cattile[aria-pressed=true] .face { box-shadow: 0 0 0 2px var(--card), 0 0 0 4.5px var(--brand); } .cattile[aria-pressed=true] > span:last-child { color: var(--brand); font-weight: 700; }
+.cattile.add .face { background: none; border: 1.5px dashed var(--mute); color: var(--brand); }
+@media (min-width: 640px) { #catpop { inset: 0; margin: auto; width: min(560px, calc(100vw - 40px)); height: fit-content; max-height: 80dvh; border-radius: 20px; opacity: 0; transform: translateY(60px); transition: transform .42s cubic-bezier(.22, 1, .36, 1), opacity .3s, overlay .42s allow-discrete, display .42s allow-discrete; } #catpop:popover-open { opacity: 1; } @starting-style { #catpop:popover-open { opacity: 0; transform: translateY(60px); } } }
+@media (prefers-reduced-motion: reduce) { #catpop, #catpop::backdrop { transition: none; } }
 /* kinds of expense, and the Upcoming list */
 .pills.types { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; } .types .pill { flex: 1 1 auto; min-width: 0; } .types .info { margin: 0 0 0 -6px; } .types .pill > span { justify-content: center; padding-inline: 8px; font-size: 14.5px; white-space: nowrap; }
 @media (max-width: 400px) { .types .pill > span { padding-inline: 6px; font-size: 13.5px; } } @media (max-width: 360px) { .types .info { display: none; } .types .pill > span { padding-inline: 4px; font-size: 12.5px; } } .types .pill svg { display: none; } .subnote { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; } .subnote svg { color: var(--brand); width: 18px; height: 18px; } #repbox:empty { display: none; }
