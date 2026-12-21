@@ -387,7 +387,7 @@ function entryDialog(v) {
 ${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills types" role="radiogroup" aria-label="Kind of expense">${tip('types')}${TYPES.map(([k, n]) => pill('radio', 'type', k, n, v.type === k, '', `id="ty-${k}"`)).join('')}</div>` + `<div id="repbox">${subBox(v)}</div>`)}
 <fieldset><legend>Spent on</legend><div class="pills even">${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${btn(icon('plus'), 'newin', 'data-v="group" aria-label="New group" title="New group"', 'newpill sq')}</div></fieldset>
 ${catBlock(v)}
-<fieldset><legend>Paid from</legend><div class="pills">${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${add('account')}</div></fieldset>
+<fieldset><legend>Paid from</legend><div class="pills even">${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${btn(icon('plus'), 'newin', 'data-v="account" aria-label="New account" title="New account"', 'newpill sq')}</div></fieldset>
 ${field('Note (optional)', `<textarea name="note" rows="1" maxlength="300">${esc(v.note)}</textarea>`)}
 ${acts('Save', v.id ? (up ? btn(icon('check') + 'Paid', 'paid', `data-id="${esc(v.id)}"`, 'btn alt') : '') + del(rep ? 'rmrepeat' : up ? 'rmupcoming' : 'delete', v.id) : '')}`, () => {
     const amount = parseAmount(v.amount);
