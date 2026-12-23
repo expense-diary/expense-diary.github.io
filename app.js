@@ -466,11 +466,14 @@ function calHtml(v) {
 <div class="calquick">${[['Today', now], ['Yesterday', shiftDay(now, -1)]].map(([n, d]) => btn(n, 'when', `data-v="${d}" aria-pressed="${v.date === d}"`, 'chip')).join('')}</div>`;
 }
 // The number pad, which can also work out a sum. What is typed shows in the head at once.
-const OPS = '+−×÷', KEYS = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '00', '.'];
+const OPS = '+−×÷', KEYS = ['1', '2', '3', '÷', '4', '5', '6', '×', '7', '8', '9', '−', '.', '0', '⌫', '+'];
 function calcIn(p) {
   p.tabIndex = -1; let x = String(ed.amount ?? '').replace(/[,\s]/g, '').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
   const value = () => { const s = OPS.includes(x.at(-1)) ? x.slice(0, -1) : x; return s ? parseAmount(s) : 0; };
-  const paint = () => { const v = value(), ok = !Number.isNaN(v); p.querySelector('.cx').textContent = x || '0'; p.querySelector('.cv').textContent = ok ? fmt(v) : '–'; const u = p.querySelector('[data-k=use]'); u.disabled = !ok || !(v > 0); if (ok) { ed.amount = v > 0 ? String(v) : ''; paintSum(); paintFoot(); } };
+  const paint = () => {
+    const v = value(), ok = !Number.isNaN(v), sum = [...x].some(k => OPS.includes(k)); p.querySelector('.cx').textContent = sum ? x + (ok ? ' = ' + fmt(v) : '') : '';
+    p.querySelector('[data-k=use]').disabled = !(v > 0); if (ok) { ed.amount = v > 0 ? String(v) : ''; paintSum(); paintFoot(); }
+  };
   const press = k => {
     if (k === 'C') x = ''; else if (k === '⌫') x = x.slice(0, -1);
     else if (k === '=') { const v = value(); if (!Number.isNaN(v)) x = v ? String(v) : ''; }
@@ -480,8 +483,11 @@ function calcIn(p) {
     else { if (/\.\d\d$/.test(x)) return; x += k; }
     paint();
   };
-  p.innerHTML = `<div class="calc"><div class="cshow"><span class="cx"></span><b class="cv" aria-live="polite"></b></div><div class="ckeys">${KEYS.map(k => `<button type="button" data-k="${k}" class="${OPS.includes(k) || k === '=' ? 'op' : /[C⌫]/.test(k) ? 'fn' : ''}" aria-label="${{ C: 'Clear', '⌫': 'Delete', '÷': 'Divide', '×': 'Times', '−': 'Minus', '+': 'Plus', '=': 'Equals' }[k] || k}">${k}</button>`).join('')}</div><button type="button" class="btn" data-k="use">Set Amount</button></div>`;
-  p.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) press(k); };
+  const names = { '⌫': 'Delete', '÷': 'Divide', '×': 'Times', '−': 'Minus', '+': 'Plus' };
+  p.innerHTML = `<div class="padhead"><h2>Enter Amount</h2><span class="cx" aria-live="polite"></span></div><div class="pad">${KEYS.map(k => `<button type="button" data-k="${k}" aria-label="${names[k] || k}">${k === '⌫' ? '<svg class="bksp" viewBox="0 0 28 22" aria-hidden="true"><path d="M9 1h16a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9L0 11z"/><path class="cross" d="M13 7l8 8M21 7l-8 8"/></svg>' : k}</button>`).join('')}</div><button type="button" class="btn padset" data-k="use">Set Amount</button>`;
+  // Holding the delete key empties the sum.
+  let hold, held = false; const d = p.querySelector('[data-k="⌫"]'); d.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; press('C'); }, 480); }; d.onpointerup = d.onpointerleave = d.onpointercancel = () => clearTimeout(hold);
+  p.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k === '⌫' && held) { held = false; return; } if (k) press(k); };
   p.onkeydown = e => { const k = { Enter: 'use', Backspace: '⌫', Delete: 'C', Escape: '', '*': '×', '/': '÷', '-': '−', '+': '+', '=': '=', '.': '.' }[e.key] ?? (/^\d$/.test(e.key) ? e.key : ''); if (k) { e.preventDefault(); press(k); } };
   paint();
 }
