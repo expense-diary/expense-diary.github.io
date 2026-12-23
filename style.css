@@ -234,7 +234,8 @@ dialog.full form { display: flex; flex-direction: column; min-height: 100%; } di
 .noteicon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; flex: none; color: var(--c); background: light-dark(color-mix(in srgb, var(--c) 14%, #fff), color-mix(in srgb, var(--c) 22%, #1f2d2b)); }
 .noteclose { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--mute); } .noteclose:hover { background: var(--soft); } .noteclose svg { width: 17px; height: 17px; }
 @media (min-width: 860px) { #notes { right: 24px; bottom: 24px; } }
-@media (prefers-reduced-motion: no-preference) { .notecard { animation: notein .3s ease-out; } @keyframes notein { from { transform: translateX(30px); opacity: 0; } } }
+@media (prefers-reduced-motion: no-preference) { .notecard { animation: notein .5s cubic-bezier(.22, 1, .36, 1); } @keyframes notein { from { transform: translateX(70px); opacity: 0; } }
+  #toast { opacity: 0; transform: translateY(24px); transition: opacity .25s, transform .38s cubic-bezier(.22, 1, .36, 1), overlay .38s allow-discrete, display .38s allow-discrete; } #toast:popover-open { opacity: 1; transform: none; } @starting-style { #toast:popover-open { opacity: 0; transform: translateY(24px); } } }
 #toast { position: fixed; inset: auto auto calc(84px + env(safe-area-inset-bottom)) 14px; margin: 0; border: 0; background: var(--ink); color: var(--bg); border-radius: 12px; padding: 12px 16px; width: max-content; max-width: calc(100vw - 112px); } #toast:popover-open { display: flex; gap: 14px; } #toast button { font-weight: 700; text-decoration: underline; }
 
 @media (max-width: 859px) { header .status:not(.amber) span, header:has(.month + .chip) .status span { display: none; } .status { padding: 14px 8px; } }

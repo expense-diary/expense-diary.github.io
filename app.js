@@ -884,10 +884,20 @@ function notices() {
   if (!fresh.length) return;
   for (const [k] of fresh) shown[k] = 1;
   LS.setItem('daily:shown', JSON.stringify(Object.fromEntries(Object.entries(shown).slice(-60))));
+  showNotes(fresh);
+}
+function showNotes(fresh) {
   let box = $('#notes'); if (!box) { box = document.createElement('div'); box.id = 'notes'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.append(box); }
   for (const [, kind, title, words, label, to] of fresh) box.insertAdjacentHTML('beforeend', `<div class="notecard ${kind}"><span class="noteicon">${icon(kind === 'remind' ? 'bell' : 'alert')}</span><div><b>${esc(title)}</b><p>${esc(words)}</p><button type="button" class="chip" ${to}>${label}</button></div><button type="button" class="noteclose" aria-label="Close">${icon('x')}</button></div>`);
 }
-document.addEventListener('click', e => { const c = e.target.closest('.notecard'); if (c && e.target.closest('button')) c.remove(); });
+// A closed card slides out and the ones above it settle down into its place.
+document.addEventListener('click', e => {
+  const c = e.target.closest('.notecard'); if (!c || !e.target.closest('button') || c.inert) return; if (calm()) return c.remove();
+  c.inert = true; const h = c.offsetHeight;
+  c.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(60px)' }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+  c.animate([{ height: h + 'px', marginBottom: 0 }, { height: h + 'px', marginBottom: 0, offset: .4 }, { height: 0, marginBottom: '-10px' }], { duration: 480, easing: 'ease', fill: 'forwards' }); setTimeout(() => c.remove(), 480);
+});
+addEventListener('daily:notes', e => e.detail.toast ? toast(e.detail.toast, () => toast('Undone')) : showNotes(e.detail)); // the test window shows samples through this
 // Left open past midnight: move on to the new day.
 function newDay() { const t = today(); if (t === now) return; if (isNow()) month = t.slice(0, 7); now = t; autoRepeat(); if (!typing()) render(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; newDay(); if (!renew()) runSync(); });
