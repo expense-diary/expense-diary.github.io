@@ -153,8 +153,8 @@ function tickCard() {
 }
 // The room the longest name needs in a row of equal buttons, with its tick (and icon): wider names mean fewer in a row, never a cut one.
 let ruler; const room = (list, size, extra) => { ruler ||= document.createElement('canvas').getContext('2d'); ruler.font = `600 ${size}px ${getComputedStyle(document.body).fontFamily}`; return `style="--w:${Math.ceil(Math.max(20, ...list.map(x => ruler.measureText(x.name).width))) + extra}px"`; };
-// Accounts or groups to show, as equal buttons beside a small “All”. The tick sits in the corner, so the names have the whole width.
-const ticks = (k, label, list, color) => `<fieldset><legend>${label}</legend><div class="tickrow">${pill('checkbox', k, '', 'All', !F[k].length, '', `id="t-${k}" data-all="${k}"`)}<div class="pills equal" ${room(list, 15.5, k === 'accounts' ? 50 : 13)}>${list.map((x, i) => pill('checkbox', k, x.name, k === 'accounts' ? named(x) : esc(x.name), F[k].includes(x.name), color(x), `id="t-${k}-${i}" data-tick="${k}"`)).join('')}</div></div></fieldset>`;
+// Accounts or groups to show, as equal buttons beside a small “All”.
+const ticks = (k, label, list, color) => `<fieldset><legend>${label}</legend><div class="tickrow">${pill('checkbox', k, '', 'All', !F[k].length, '', `id="t-${k}" data-all="${k}"`)}<div class="pills equal" ${room(list, innerWidth < 375 ? 14 : 15, k === 'accounts' ? 58 : 21)}>${list.map((x, i) => pill('checkbox', k, x.name, k === 'accounts' ? named(x) : esc(x.name), F[k].includes(x.name), color(x), `id="t-${k}-${i}" data-tick="${k}"`)).join('')}</div></div></fieldset>`;
 const monthBar = (text = mName(month), step = 'month') => `<div class="month">${btn(icon('left'), step, 'data-v="-1" aria-label="Previous"', 'ib')}<h1>${text}</h1>${btn(icon('right'), step, 'data-v="1" aria-label="Next"', 'ib')}</div>${isNow() ? '' : btn('This month', 'today', '', 'chip')}`;
 
 // Months in a row that slides sideways, from the first month with expenses (at least a year back) to two months ahead.

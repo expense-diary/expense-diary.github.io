@@ -168,8 +168,8 @@ dialog.full form { max-width: 720px; margin: 0 auto; } .fullhead { position: sti
 @media (min-width: 640px) { .mstrip { margin-inline: 0; padding-inline: calc(50% - 52px); } }
 /* kinds of expense, and the Upcoming list */
 /* equal buttons on the Transactions page and in the filters */
-.tickrow { display: flex; gap: 6px; align-items: flex-start; } .tickrow > .equal { flex: 1; min-width: 0; } .tickrow > .pill { flex: none; font-size: 15.5px; } .tickrow > .pill > span { justify-content: center; min-width: 46px; min-height: 44px; padding-inline: 5px; } @media (max-width: 420px) { .tickbar { padding-inline: 14px; } }
-.tickrow .pill > span { position: relative; } .tickrow .pill :checked + span > svg { position: absolute; top: 3px; right: 4px; width: 11px !important; height: 11px !important; stroke-width: 4; }
+.tickrow { display: flex; gap: 6px; align-items: flex-start; } .tickrow > .equal { flex: 1; min-width: 0; } .tickrow > .pill { flex: none; font-size: 15.5px; } .tickrow > .pill > span { justify-content: center; min-width: 42px; min-height: 44px; } @media (max-width: 420px) { .tickbar { padding-inline: 14px; } }
+.tickrow .pill { font-size: 15px !important; } .tickrow .pill > span { gap: 3px !important; padding-inline: 2px !important; } .tickrow .pill > span > svg { flex: none; width: 11px !important; height: 11px !important; stroke-width: 3.6; } @media (max-width: 374px) { .tickrow .pill { font-size: 14px !important; } }
 .pills.equal { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--w)), 1fr)); gap: 6px !important; } .kinds { gap: 6px !important; } .kinds .pill { flex: 1 1 auto; } .equal .pill, .kinds .pill { font-size: 15.5px; } .equal .pill > span, .kinds .pill > span { justify-content: center; gap: 4px; padding-inline: 5px; min-height: 44px; white-space: nowrap; overflow: hidden; }
 .equal .pill > span > svg, .kinds .pill > span > svg { width: 14px; height: 14px; flex: none; } .equal .named { gap: 7px; } .equal .named .face { width: 28px; height: 28px; } .equal .named > svg { width: 19px; height: 19px; }
 /* Spent on: buttons of the same width in a row, like the three kinds above */
