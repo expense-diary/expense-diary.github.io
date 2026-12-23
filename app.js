@@ -146,10 +146,10 @@ function byCategory(rows, act, on) {
   const sums = new Map(), all = total(rows); for (const r of rows) { const s = sums.get(r.category) || [0, 0]; sums.set(r.category, [s[0] + r.amount, s[1] + 1]); }
   return [...sums].sort((a, b) => b[1][0] - a[1][0]).map(([n, [t, c]]) => { const i = store.category(n), line = `${face(i.icon, i.color)}<span class="main">${esc(i.name)}<small>${plural(c, 'transaction', 'transactions')}</small></span><span class="amt">${fmt(t)}<small>${Math.round(t / all * 100)}%</small></span>`; return act === 'none' ? `<div class="row">${line}</div>` : `<button type="button" class="row" data-do="${act}" data-v="${esc(n)}" ${on === undefined ? '' : `aria-pressed="${n === on}"`}>${line}</button>`; }).join('');
 }
-// The accounts and groups above the list. The arrow folds them into one line that says what is chosen; this device remembers it.
+// The accounts and groups above the list. The arrow folds the accounts into one line that says what is chosen; this device remembers it.
 function tickCard() {
-  const shut = LS.getItem('daily:fold') === '1', part = (l, all) => l.length ? l.map(esc).join(', ') : all;
-  return `<section class="tickbar ${shut ? 'shut' : ''}"><button type="button" class="foldhead" id="fold" data-do="fold" aria-expanded="${!shut}" aria-label="Accounts and groups" title="${shut ? 'Show' : 'Hide'} accounts and groups"><span>${part(F.accounts, 'All accounts')} · ${part(F.groups, 'All groups')}</span>${icon('up')}</button><div class="foldbody"><div class="foldin">${ticks('accounts', 'Account', store.accounts, () => '')}${ticks('groups', 'Spent on', store.groups, g => g.color)}</div></div></section>`;
+  const shut = LS.getItem('daily:fold') === '1';
+  return `<section class="tickbar"><div class="fold ${shut ? 'shut' : ''}"><button type="button" class="foldhead" id="fold" data-do="fold" aria-expanded="${!shut}" aria-label="Accounts" title="${shut ? 'Show' : 'Hide'} accounts"><span><i>Account</i>${F.accounts.length ? F.accounts.map(esc).join(', ') : 'All'}</span>${icon('up')}</button><div class="foldbody"><div class="foldin">${ticks('accounts', 'Account', store.accounts, () => '')}</div></div></div>${ticks('groups', 'Spent on', store.groups, g => g.color)}</section>`;
 }
 // The room the longest name needs in a row of equal buttons, with its tick (and icon): wider names mean fewer in a row, never a cut one.
 let ruler; const room = (list, size, extra) => { ruler ||= document.createElement('canvas').getContext('2d'); ruler.font = `600 ${size}px ${getComputedStyle(document.body).fontFamily}`; return `style="--w:${Math.ceil(Math.max(20, ...list.map(x => ruler.measureText(x.name).width))) + extra}px"`; };
@@ -721,7 +721,7 @@ const act = {
   pickmonth: d => toMonth(d.v),
   openmonth: d => { month = d.v; by = 'Month'; limit = 200; render(); scrollTo(0, 0); }, opengroup: d => { go('group/' + encodeURIComponent(d.v)); detail.span = by; render(); }, cat: d => { detail.cat = detail.cat === d.v ? '' : d.v; render(); },
   seeall: () => { F = blankF(); go('transactions'); }, showcat: d => { F = { ...blankF(), cats: [d.v] }; go('transactions'); }, clear: () => { F = blankF(); render(); }, filters: () => filterDialog(), clearx: () => { Object.assign(F, blankX(), { groups: [] }); limit = 200; closeDlg(); render(); $('#f-btn')?.focus({ preventScroll: true }); }, torepeats: () => $('.repeats').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
-  fold: (d, b) => { const shut = b.closest('.tickbar').classList.toggle('shut'); LS.setItem('daily:fold', shut ? '1' : ''); b.setAttribute('aria-expanded', !shut); b.title = (shut ? 'Show' : 'Hide') + ' accounts and groups'; },
+  fold: (d, b) => { const shut = b.closest('.fold').classList.toggle('shut'); LS.setItem('daily:fold', shut ? '1' : ''); b.setAttribute('aria-expanded', !shut); b.title = (shut ? 'Show' : 'Hide') + ' accounts'; },
   range: () => rangeDialog(), unrange: () => { setRange(null); $('#r-btn')?.focus(); }, rall: () => { closeDlg(); setRange({ all: true }); },
   rfield: d => { pickR.pick = d.v; if (pickR[d.v]) pickR.m = pickR[d.v].slice(0, 7); paintRange(`[data-do=rfield][data-v=${d.v}]`); },
   rmonth: d => { pickR.m = shiftMonth(pickR.m, +d.v); paintRange(`[data-do=rmonth][data-v="${d.v}"]`); },
