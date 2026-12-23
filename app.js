@@ -508,13 +508,14 @@ function newRepeat() {
   const day = +now.slice(8);
   after = null; entryDialog({ kind: 'repeat', title: '', category: '', group: last('group', store.groups), account: last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '', day, start: now.slice(0, 7), last: '', remind: true });
 }
-// Categories in the expense window: the five used most, the chosen one, and "More" for the rest in a box of picture tiles.
-const allCats = v => { const l = [...store.data.Categories]; if (v.category && !l.some(c => c.name === v.category)) l.push(store.category(v.category)); return l; };
-function catBlock(v) {
-  const l = allCats(v), used = new Map(); for (const r of store.data.Entries) used.set(r.category, (used.get(r.category) || 0) + 1);
-  const top = [...l].sort((a, b) => (used.get(b.name) || 0) - (used.get(a.name) || 0) || l.indexOf(a) - l.indexOf(b)).slice(0, 5), shown = l.filter(c => top.includes(c) || c.name === v.category), rest = l.length - shown.length;
-  return `<fieldset id="catbox"><legend>Category</legend><div class="pills small">${shown.map(c => pill('radio', 'category', c.name, named(c), c.name === v.category)).join('')}${rest ? btn(icon('grid') + `More <span class="mute">${rest}</span>`, 'morecats', 'data-box="catpop" aria-haspopup="dialog" aria-expanded="false"', 'newpill morepill') : btn(icon('plus') + 'New', 'newin', 'data-v="category" aria-label="New category"', 'newpill')}</div></fieldset>`;
+// The category is a button at the bottom of the expense window. It opens all of them as pictures, the ones used most first.
+// Until one is chosen the button has the whole width; then Save stands beside it.
+function allCats(v) {
+  const l = [...store.data.Categories]; if (v.category && !l.some(c => c.name === v.category)) l.push(store.category(v.category));
+  const used = new Map(); for (const r of store.data.Entries) used.set(r.category, (used.get(r.category) || 0) + 1);
+  const top = l.filter(c => used.get(c.name)).sort((a, b) => used.get(b.name) - used.get(a.name)).slice(0, 4); return [...top, ...l.filter(c => !top.includes(c))];
 }
+const catBlock = v => `<button type="button" id="catbox" class="btn catbtn ${v.category ? 'alt' : ''}" data-do="morecats" data-box="catpop" aria-haspopup="dialog" aria-expanded="false" ${v.category ? `aria-label="Category: ${esc(v.category)}. Change"` : ''}>${v.category ? named(store.category(v.category)) + icon('up') : icon('grid') + 'Select category'}</button>`;
 function openCats(b) {
   let p = $('#catpop');
   if (!p) { p = document.createElement('div'); p.id = 'catpop'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Select category'); p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { dragEnd = Date.now(); $('#dlg [data-box=catpop]')?.setAttribute('aria-expanded', 'false'); } }); }
@@ -527,19 +528,17 @@ function openCats(b) {
 const closeCats = () => { const p = $('#catpop'); if (p?.matches(':popover-open')) p.hidePopover(); };
 // Everything about one expense in one window.
 function entryDialog(v) {
-  const add = (k, what) => btn(icon('plus') + 'New', 'newin', `data-v="${k}" aria-label="New ${k}"`, 'newpill');
   const rep = v.kind === 'repeat', up = v.table === 'Upcoming', from = !rep && v.id?.startsWith('rep-') && store.data.Repeats.find(r => v.id.startsWith(`rep-${r.id}-`));
   open(`<div class="fullhead">${btn(icon('back'), 'close', 'aria-label="Close" title="Close"', 'ib')}<h2>${rep ? (v.id ? 'Edit repeating expense' : 'New repeating expense') + tip('repeat') : (up ? 'Upcoming expense' : (v.id ? 'Edit' : 'Add') + ' expense') + tip(up ? 'upcoming' : 'entry')}</h2></div>${from ? `<p class="mute">Added by itself from the repeating expense “${esc(from.title || from.category)}”. Changing it here changes only this month.</p>` : ''}
 <div class="pair top">${field('Amount (PKR)', `<span class="amtbox">${text('amount', v.amount, 'inputmode="decimal" placeholder="0" autofocus')}${btn(icon('calc'), 'calc', 'data-box="calcpop" aria-haspopup="dialog" aria-expanded="false" aria-label="Calculator" title="Calculator"', 'calcbtn')}</span>`, 'big')}${field('What is it?', text('title', v.title, 'maxlength="80" placeholder="Milk, petrol" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list"'), 'big')}<div id="sugg" role="listbox" aria-label="Earlier items" hidden></div></div>
 ${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills types" role="radiogroup" aria-label="Kind of expense">${tip('types')}${TYPES.map(([k, n]) => pill('radio', 'type', k, n, v.type === k, '', `id="ty-${k}"`)).join('')}</div>` + `<div id="repbox">${subBox(v)}</div>`)}
 <fieldset><legend>Spent on</legend><div class="pills even" ${room(store.groups, 15, 29)}>${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${btn(icon('plus'), 'newin', 'data-v="group" aria-label="New group" title="New group"', 'newpill sq')}</div></fieldset>
-${catBlock(v)}
 <fieldset><legend>Paid from</legend><div class="pills even" ${room(store.accounts, 15, 66)}>${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${btn(icon('plus'), 'newin', 'data-v="account" aria-label="New account" title="New account"', 'newpill sq')}</div></fieldset>
 ${field('Note (optional)', `<textarea name="note" rows="1" maxlength="300">${esc(v.note)}</textarea>`)}
-${acts('Save', v.id ? (up ? btn(icon('check') + 'Paid', 'paid', `data-id="${esc(v.id)}"`, 'btn alt') : '') + del(rep ? 'rmrepeat' : up ? 'rmupcoming' : 'delete', v.id) : '')}`, () => {
+${v.id ? `<div class="rowacts">${del(rep ? 'rmrepeat' : up ? 'rmupcoming' : 'delete', v.id)}${up ? btn(icon('check') + 'Mark as paid', 'paid', `data-id="${esc(v.id)}"`, 'btn alt') : ''}</div>` : ''}<div class="acts catacts"><p class="err" role="alert"></p>${catBlock(v)}<button class="btn save">Save</button></div>`, () => {
     const amount = parseAmount(v.amount);
     if (!(amount > 0)) return 'Enter an amount, for example 1500.';
-    if (!v.category) return 'Choose a category.';
+    if (!v.category) { openCats($('#catbox')); return 'Choose a category.'; }
     if (!v.group) return 'Choose what it was spent on, for example Personal or Home.';
     if (!v.account) return 'Choose an account.';
     if (rep) {
@@ -580,7 +579,7 @@ function showSugg(list) {
   const b = $('#sugg'), i = $('#dlg [name=title]'); if (!b) return; sugg = list; at = -1; b.hidden = !list.length; i.setAttribute('aria-expanded', !!list.length); i.removeAttribute('aria-activedescendant');
   b.innerHTML = list.map((x, n) => { const c = store.category(x.category); return `<button type="button" tabindex="-1" role="option" id="sg-${n}" data-do="usetitle" data-v="${n}">${face(c.icon, c.color)}<span class="main">${esc(x.title)}<small>${esc(c.name)}</small></span></button>`; }).join('');
 }
-function setCategory(name) { ed.category = name; const r = [...document.querySelectorAll('#dlg [name=category]')].find(x => x.value === name); if (r) r.checked = true; else $('#catbox').outerHTML = catBlock(ed); }
+function setCategory(name) { ed.category = name; $('#catbox').outerHTML = catBlock(ed); }
 function useTitle(x) { const i = $('#dlg [name=title]'); i.value = ed.title = x.title; setCategory(x.category); showSugg([]); $('#dlg .err').textContent = ''; }
 document.addEventListener('keydown', e => {
   if (!sugg.length || e.target.name !== 'title') return;
@@ -715,7 +714,7 @@ const act = {
   calday: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
   morecats: (d, b) => openCats(b), closecats: () => { closeCats(); $('#dlg [data-do=morecats]')?.focus(); },
-  pickcat: d => { ed.picked = true; closeCats(); setCategory(d.v); $('#dlg .err').textContent = ''; [...document.querySelectorAll('#dlg [name=category]')].find(x => x.value === d.v)?.focus(); },
+  pickcat: d => { ed.picked = true; closeCats(); setCategory(d.v); $('#dlg .err').textContent = ''; $('#dlg .save').focus({ preventScroll: true }); },
   newin: d => { closeCats(); const v = ed; after = made => { if (made) v[d.v] = made; entryDialog(v); }; ({ category: categoryDialog, group: groupDialog, account: accountDialog })[d.v](); },
   delete: d => remove('Entries', d.id, 'Expense deleted'), rmcategory: d => remove('Categories', d.id, 'Category deleted. Its transactions are kept.'),
   rmaccount: d => removeNamed('Accounts', d.id, 'account'), rmgroup: d => removeNamed('Groups', d.id, 'group'),
@@ -757,7 +756,6 @@ document.addEventListener('input', e => {
   if (t.name === 'xmin' || t.name === 'xmax') paintAmount(t);
   if (t.matches('textarea')) grow(t);
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
-    if (ed && t.name === 'category') ed.picked = true;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
     if (ed && t.name === 'type') { if (t.value === 'subscription' && ed.remind === undefined) ed.remind = true; $('#repbox').innerHTML = subBox(ed); }
     if (ed && t.name === 'remind') ed.remind = t.checked;
