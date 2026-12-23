@@ -421,7 +421,7 @@ let onSave, ed = null, after = null;
 function open(html, save, state = null, look = '') {
   const d = $('#dlg'); onSave = save; ed = state; d.className = state ? 'full' : look; // an expense fills the screen; smaller windows stay in the middle
   d.innerHTML = `<form autocomplete="off" novalidate>${html}</form>`;
-  if (!d.open) d.showModal(); d.querySelectorAll('textarea').forEach(grow); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
+  if (!d.open) d.showModal(); d.querySelectorAll('textarea').forEach(grow); fitSum(); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
 }
 // A note starts as one line and gets taller as the text needs more lines. The box's borders are added to the text's height.
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + 'px';
@@ -443,15 +443,22 @@ function newEntry() {
 }
 // When it was: quick buttons, a button that opens a small calendar beside it, and the time.
 function dateBlock(v) {
-  const quick = [['Today', now], ['Yesterday', shiftDay(now, -1)]];
-  return `<fieldset id="datebox"><legend>Date and time</legend><div class="when">${quick.map(([n, d]) => btn(n, 'when', `data-v="${d}" aria-pressed="${v.date === d}"`, 'chip')).join('')}<button type="button" class="datebtn" data-do="cal" data-box="calpop" aria-haspopup="dialog" aria-expanded="false">${icon('cal')}<span>${date(v.date, { weekday: 'short', day: 'numeric', month: 'short', ...(v.date.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }) })}</span>${icon('down')}</button><button type="button" class="datebtn timebtn" data-do="time" data-box="timepop" aria-haspopup="dialog" aria-expanded="false">${icon('clock')}<span id="timetext">${timeText(v.time)}</span>${icon('down')}</button></div></fieldset>`;
+  const n = daysBetween(v.date, now), day = Math.abs(n) < 2 ? dName(v.date) : date(v.date, { weekday: 'short', day: 'numeric', month: 'short', ...(v.date.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }) });
+  return `<div id="datebox" class="whenrow" role="group" aria-label="Date and time"><button type="button" class="daybtn" data-do="cal" data-box="calpop" aria-haspopup="dialog" aria-expanded="false"><i>${icon('cal')}</i><span>${day}</span></button><button type="button" class="hourbtn" id="timetext" data-do="time" data-box="timepop" aria-haspopup="dialog" aria-expanded="false" aria-label="Time">${timeText(v.time)}</button></div>`;
 }
+// The head of the window: the category's picture on its own colour, and the amount in large figures.
+const bandFace = v => { const c = v.category && store.category(v.category); return c ? glyph(c.icon) : icon('grid'); }, bandColor = v => v.category ? store.category(v.category).color : '#52737f';
+const band = v => `<div class="band" style="--c:${esc(bandColor(v))}"><button type="button" class="bandface ${v.category ? '' : 'none'} ${iconStyle()}" data-do="morecats" data-box="catpop" aria-label="Choose the category">${bandFace(v)}</button>${btn(icon('calc'), 'calc', 'data-box="calcpop" aria-haspopup="dialog" aria-expanded="false" aria-label="Calculator" title="Calculator"', 'bandcalc')}<label class="bandsum"><span class="sr">Amount (PKR)</span><span class="sumrow"><span aria-hidden="true">Rs</span>${text('amount', v.amount, 'inputmode="decimal" placeholder="0" autofocus')}</span><small id="bandcat">${esc(v.category)}</small></label></div>`;
+function paintBand() { const b = $('#dlg .band'); if (!b) return; b.style.setProperty('--c', bandColor(ed)); const f = b.querySelector('.bandface'); f.innerHTML = bandFace(ed); f.classList.toggle('none', !ed.category); $('#bandcat').textContent = ed.category; }
+// The figures take only the room they need, so “Rs” stays beside them; a long sum gets smaller figures.
+function fitSum() { const i = $('#dlg .band [name=amount]'); if (!i) return; const n = i.value.length; i.closest('.sumrow').style.fontSize = n > 10 ? '22px' : n > 8 ? '29px' : ''; i.style.width = Math.max(1, n) + .25 + 'ch'; }
 // The month shown in the small calendar, with the chosen day filled and a dot on days that have expenses.
 function calHtml(v) {
   const m = v.calMonth, [from, to] = store.period('Monthly', m + '-01'), start = store.period('Weekly', from)[0], days = [], used = new Set(store.range(from, to).map(r => r.date));
   for (let d = start; d <= to || days.length % 7; d = shiftDay(d, 1)) days.push(d);
   return `<div class="calhead">${btn(icon('left'), 'calm', 'data-v="-1" aria-label="Previous month"', 'ib')}<b>${mName(m)}</b>${btn(icon('right'), 'calm', 'data-v="1" aria-label="Next month"', 'ib')}</div>
-<div class="calgrid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="calday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''}" aria-pressed="${d === v.date}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div>`;
+<div class="calgrid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="calday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''}" aria-pressed="${d === v.date}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div>
+<div class="calquick">${[['Today', now], ['Yesterday', shiftDay(now, -1)]].map(([n, d]) => btn(n, 'when', `data-v="${d}" aria-pressed="${v.date === d}"`, 'chip')).join('')}</div>`;
 }
 // A small calculator beside the amount. It starts from what is typed there, and "Use" puts the answer in.
 const OPS = '+−×÷', KEYS = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '00', '.'];
@@ -462,7 +469,7 @@ function calcIn(p) {
   const press = k => {
     if (k === 'C') x = ''; else if (k === '⌫') x = x.slice(0, -1);
     else if (k === '=') { const v = value(); if (!Number.isNaN(v)) x = v ? String(v) : ''; }
-    else if (k === 'use') { const v = value(); if (!(v > 0)) return; const i = $('#dlg [name=amount]'); i.value = ed.amount = String(v); $('#dlg .err').textContent = ''; p.hidePopover(); i.focus(); return; }
+    else if (k === 'use') { const v = value(); if (!(v > 0)) return; const i = $('#dlg [name=amount]'); i.value = ed.amount = String(v); fitSum(); $('#dlg .err').textContent = ''; p.hidePopover(); i.focus(); return; }
     else if (OPS.includes(k)) { if (!x && k !== '−') return; x = OPS.includes(x.at(-1)) ? x.slice(0, -1) + k : x + k; }
     else if (k === '.') { if (!/\.\d*$/.test(x)) x += /\d$/.test(x) ? '.' : '0.'; }
     else { if (/\.\d\d$/.test(x)) return; x += k; }
@@ -473,7 +480,7 @@ function calcIn(p) {
   p.onkeydown = e => { const k = { Enter: 'use', Backspace: '⌫', Delete: 'C', Escape: '', '*': '×', '/': '÷', '-': '−', '+': '+', '=': '=', '.': '.' }[e.key] ?? (/^\d$/.test(e.key) ? e.key : ''); if (k) { e.preventDefault(); press(k); } };
   paint();
 }
-const timeText = t => esc(clock12(t)) || '<span class="mute">Add time</span>';
+const timeText = t => { const m = /^(\d\d?):(\d\d) (AM|PM)$/.exec(clock12(t)); return m ? `<b>${m[1].padStart(2, '0')}</b>:<b>${m[2]}</b><b class="ap">${m[3]}</b>` : `<b class="ap">${esc(t) || 'Add time'}</b>`; };
 // Fills the small box with the round clock. A choice applies at once.
 const timeIn = p => clockIn(p, ed.time, clock, t => { ed.time = t; ed.timed = true; $('#timetext').innerHTML = timeText(t); }, () => { p.hidePopover(); $('#dlg [data-do=time]').focus(); });
 // Opens the calendar or the time as a small box on top of everything, below its button or above it when there is no room.
@@ -530,8 +537,9 @@ const closeCats = () => { const p = $('#catpop'); if (p?.matches(':popover-open'
 function entryDialog(v) {
   const rep = v.kind === 'repeat', up = v.table === 'Upcoming', from = !rep && v.id?.startsWith('rep-') && store.data.Repeats.find(r => v.id.startsWith(`rep-${r.id}-`));
   open(`<div class="fullhead">${btn(icon('back'), 'close', 'aria-label="Close" title="Close"', 'ib')}<h2>${rep ? (v.id ? 'Edit repeating expense' : 'New repeating expense') + tip('repeat') : (up ? 'Upcoming expense' : (v.id ? 'Edit' : 'Add') + ' expense') + tip(up ? 'upcoming' : 'entry')}</h2></div>${from ? `<p class="mute">Added by itself from the repeating expense “${esc(from.title || from.category)}”. Changing it here changes only this month.</p>` : ''}
-<div class="pair top">${field('Amount (PKR)', `<span class="amtbox">${text('amount', v.amount, 'inputmode="decimal" placeholder="0" autofocus')}${btn(icon('calc'), 'calc', 'data-box="calcpop" aria-haspopup="dialog" aria-expanded="false" aria-label="Calculator" title="Calculator"', 'calcbtn')}</span>`, 'big')}${field('What is it?', text('title', v.title, 'maxlength="80" placeholder="Milk, petrol" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list"'), 'big')}<div id="sugg" role="listbox" aria-label="Earlier items" hidden></div></div>
+${band(v)}
 ${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills types" role="radiogroup" aria-label="Kind of expense">${tip('types')}${TYPES.map(([k, n]) => pill('radio', 'type', k, n, v.type === k, '', `id="ty-${k}"`)).join('')}</div>` + `<div id="repbox">${subBox(v)}</div>`)}
+<div class="titlebox">${field('What is it?', text('title', v.title, 'maxlength="80" placeholder="Milk, petrol" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list"'), 'big')}<div id="sugg" role="listbox" aria-label="Earlier items" hidden></div></div>
 <fieldset><legend>Spent on</legend><div class="pills even" ${room(store.groups, 15, 29)}>${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${btn(icon('plus'), 'newin', 'data-v="group" aria-label="New group" title="New group"', 'newpill sq')}</div></fieldset>
 <fieldset><legend>Paid from</legend><div class="pills even" ${room(store.accounts, 15, 66)}>${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${btn(icon('plus'), 'newin', 'data-v="account" aria-label="New account" title="New account"', 'newpill sq')}</div></fieldset>
 ${field('Note (optional)', `<textarea name="note" rows="1" maxlength="300">${esc(v.note)}</textarea>`)}
@@ -579,7 +587,7 @@ function showSugg(list) {
   const b = $('#sugg'), i = $('#dlg [name=title]'); if (!b) return; sugg = list; at = -1; b.hidden = !list.length; i.setAttribute('aria-expanded', !!list.length); i.removeAttribute('aria-activedescendant');
   b.innerHTML = list.map((x, n) => { const c = store.category(x.category); return `<button type="button" tabindex="-1" role="option" id="sg-${n}" data-do="usetitle" data-v="${n}">${face(c.icon, c.color)}<span class="main">${esc(x.title)}<small>${esc(c.name)}</small></span></button>`; }).join('');
 }
-function setCategory(name) { ed.category = name; $('#catbox').outerHTML = catBlock(ed); }
+function setCategory(name) { ed.category = name; $('#catbox').outerHTML = catBlock(ed); paintBand(); }
 function useTitle(x) { const i = $('#dlg [name=title]'); i.value = ed.title = x.title; setCategory(x.category); showSugg([]); $('#dlg .err').textContent = ''; }
 document.addEventListener('keydown', e => {
   if (!sugg.length || e.target.name !== 'title') return;
@@ -708,7 +716,7 @@ const act = {
   rmrepeat: d => remove('Repeats', d.id, 'Repeating expense stopped. Expenses already added stay.'),
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
-  when: d => setDate(d.v),
+  when: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
   cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', p => { p.innerHTML = calHtml(ed); }); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeIn), calc: (d, b) => openBox(b, 'calcpop', 'Calculator', calcIn),
   calm: d => { ed.calMonth = shiftMonth(ed.calMonth, +d.v); $('#calpop').innerHTML = calHtml(ed); $(`#calpop [data-do=calm][data-v="${d.v}"]`).focus(); },
   calday: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
@@ -754,6 +762,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f === 'q') { F.q = t.value; limit = 200; return render(); }
   if (t.name === 'xmin' || t.name === 'xmax') paintAmount(t);
+  if (t.name === 'amount') fitSum();
   if (t.matches('textarea')) grow(t);
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
