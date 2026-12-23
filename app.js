@@ -109,7 +109,7 @@ function change(ops) {
 /* ---------- pieces ---------- */
 const PATHS = {
   home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  plus: 'M12 5v14M5 12h14', shapes: 'M12 3l4.500 7.500h-9zM4 14h6.500v6.500H4zM17 13.800a3.400 3.400 0 1 0 0 6.800 3.400 3.400 0 0 0 0-6.800', grid: 'M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z', calc: 'M6 3h12v18H6zM9 6.500h6M9 11h.01M12 11h.01M15 11h.01M9 14.500h.01M12 14.500h.01M15 14.500h.01M9 18h.01M12 18h.01M15 18h.01', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7.500V12l3 2', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+  plus: 'M12 5v14M5 12h14', trash: 'M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 11v5M13.500 11v5', shapes: 'M12 3l4.500 7.500h-9zM4 14h6.500v6.500H4zM17 13.800a3.400 3.400 0 1 0 0 6.800 3.400 3.400 0 0 0 0-6.800', grid: 'M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z', calc: 'M6 3h12v18H6zM9 6.500h6M9 11h.01M12 11h.01M15 11h.01M9 14.500h.01M12 14.500h.01M15 14.500h.01M9 18h.01M12 18h.01M15 18h.01', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7.500V12l3 2', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 // Three looks for the same icons, chosen in Settings and kept on this device.
@@ -618,13 +618,13 @@ ${v.id ? `<div class="rowacts">${del(rep ? 'rmrepeat' : up ? 'rmupcoming' : 'del
       // This month's expense is written now; the repeat carries on from next month.
       const rid = uid(), m = v.date.slice(0, 7), r = { title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, day: +v.date.slice(8), start: m, last: m, remind: v.remind ? 'Yes' : '', note: v.note.trim(), id: rid };
       if (!change([{ op: 'put', table: 'Repeats', row: r }, { op: 'put', table: 'Entries', row: { date: v.date, title: r.title, category: r.category, group: r.group, account: r.account, amount, note: r.note, id: `rep-${rid}-${m}`, time: v.time } }])) return 'Not saved.';
-      toast(`${rs(amount)} added. It repeats on the ${nth(r.day)} of every month.`); return;
+      toast(`${rs(amount)} added. It repeats on the ${nth(r.day)} of every month.`, null, r.category); return;
     }
     const row = { date: v.date, title: v.title.trim(), category: v.category, group: v.group, account: v.account, amount, note: v.note.trim(), id: v.id || uid(), time: v.time }, s = store;
     if (!v.id) { LS.setItem('daily:account', row.account); LS.setItem('daily:group', row.group); }
     const table = up || (!v.id && v.type === 'upcoming') ? 'Upcoming' : 'Entries';
     if (!change([{ op: 'put', table, row }])) return 'Not saved.';
-    v.id ? toast('Saved') : toast(table === 'Upcoming' ? `${rs(amount)} upcoming on ${dName(row.date)}. It counts once you mark it paid.` : `${rs(amount)} added to ${row.group}${row.date === now ? '' : ', ' + dName(row.date)}`, () => { if (s === store) change([{ op: 'del', table, row: { id: row.id } }]); });
+    v.id ? toast('Saved') : toast(table === 'Upcoming' ? `${rs(amount)} upcoming on ${dName(row.date)}. It counts once you mark it paid.` : `${rs(amount)} added to ${row.group}${row.date === now ? '' : ', ' + dName(row.date)}`, () => { if (s === store) change([{ op: 'del', table, row: { id: row.id } }]); }, row.category);
   }, v);
 }
 // The amount an account starts a month with. It belongs to that month only and is not a transaction.
@@ -739,10 +739,12 @@ function help(k, b) {
   box.classList.toggle('up', up);
   addEventListener('scroll', e => { if (e.target !== box && box.isConnected) box.hidePopover(); }, { capture: true, once: true });
 }
-function toast(words, undo) {
-  const e = $('#toast'), hide = () => e.matches(':popover-open') && e.hidePopover(); e.textContent = words;
-  if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = () => { undo(); hide(); }; e.append(b); }
-  hide(); e.showPopover(); clearTimeout(toastT); toastT = setTimeout(hide, undo ? 7000 : 3500);
+// A short word at the bottom: a picture, what happened, and Undo when it can be taken back. `of` is the category it is about.
+function toast(words, undo, of) {
+  const e = $('#toast'), hide = () => e.matches(':popover-open') && e.hidePopover(), k = /^(Not |No |Sign-in|That is not|Google)/.test(words) ? 'alert' : /deleted|stopped|removed/i.test(words) ? 'trash' : 'check', cat = of && store.category(of);
+  e.innerHTML = `${cat && k === 'check' ? face(cat.icon, cat.color) : `<span class="noteicon ${k === 'alert' ? 'warn' : ''}">${icon(k)}</span>`}<span class="said">${esc(words).replace(/^(Rs \S+) (?:paid and )?added to (.+)$/, (m, sum, where) => `<b>${sum} ${m.includes('paid and') ? 'paid' : 'added'}</b><small>to ${where}</small>`)}</span>`;
+  if (undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Undo'; b.onclick = () => { undo(); hide(); }; e.append(b); }
+  e.classList.toggle('plain', !undo); hide(); e.showPopover(); clearTimeout(toastT); toastT = setTimeout(hide, undo ? 7000 : 3500);
 }
 function remove(table, id, words, more = []) {
   const row = find(table, id), s = store; after = null; closeDlg(); if (!row) return;
@@ -771,7 +773,7 @@ const act = {
   // Paid: it moves to the expenses, dated now, and counts from then on.
   paid: d => {
     const r = find('Upcoming', d.id), s = store; if (!r) return; const row = { ...r, date: now, time: clock() }; after = null; if ($('#dlg').open) closeDlg();
-    if (change([{ op: 'del', table: 'Upcoming', row: { id: r.id } }, { op: 'put', table: 'Entries', row }])) toast(`${rs(r.amount)} paid and added to ${r.group}`, () => { if (s === store) change([{ op: 'del', table: 'Entries', row: { id: r.id } }, { op: 'put', table: 'Upcoming', row: r }]); });
+    if (change([{ op: 'del', table: 'Upcoming', row: { id: r.id } }, { op: 'put', table: 'Entries', row }])) toast(`${rs(r.amount)} paid and added to ${r.group}`, () => { if (s === store) change([{ op: 'del', table: 'Entries', row: { id: r.id } }, { op: 'put', table: 'Upcoming', row: r }]); }, r.category);
   },
   rmrepeat: d => remove('Repeats', d.id, 'Repeating expense stopped. Expenses already added stay.'),
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
@@ -876,7 +878,7 @@ function notices() {
     }
   }
   if (store.setting('notifyDaily') !== 'off' && new Date().getHours() >= 21 && !store.range(now, now).length && !shown['d:' + now])
-    fresh.push(['d:' + now, 'remind', 'Today’s expenses', 'Nothing is recorded for today yet. Did you spend anything?', 'Add expense', 'data-do="add"']);
+    fresh.push(['d:' + now, 'today', 'Today’s expenses', 'Nothing is recorded for today yet. Did you spend anything?', 'Add expense', 'data-do="add"']);
   for (const r of store.data.Repeats) {
     const d = store.nextDue(r), key = `r:${r.id}:${d}`;
     if (r.remind === 'Yes' && d === shiftDay(now, 1) && !shown[key]) fresh.push([key, 'remind', `Tomorrow: ${r.title || r.category}`, `${rs(r.amount)} will be paid from ${r.account} tomorrow, ${date(d, { weekday: 'long', day: 'numeric', month: 'short' })}.`, 'See repeating', 'data-go="transactions"']);
@@ -888,7 +890,7 @@ function notices() {
 }
 function showNotes(fresh) {
   let box = $('#notes'); if (!box) { box = document.createElement('div'); box.id = 'notes'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.append(box); }
-  for (const [, kind, title, words, label, to] of fresh) box.insertAdjacentHTML('beforeend', `<div class="notecard ${kind}"><span class="noteicon">${icon(kind === 'remind' ? 'bell' : 'alert')}</span><div><b>${esc(title)}</b><p>${esc(words)}</p><button type="button" class="chip" ${to}>${label}</button></div><button type="button" class="noteclose" aria-label="Close">${icon('x')}</button></div>`);
+  for (const [, kind, title, words, label, to] of fresh) box.insertAdjacentHTML('beforeend', `<div class="notecard ${kind}"><span class="noteicon">${icon(kind === 'today' ? 'cal' : kind === 'remind' ? 'repeat' : 'alert')}</span><div><b>${esc(title)}</b><p>${esc(words)}</p><button type="button" class="undo" ${to}>${label}</button></div><button type="button" class="noteclose" aria-label="Close">${icon('x')}</button></div>`);
 }
 // A closed card slides out and the ones above it settle down into its place.
 document.addEventListener('click', e => {
@@ -897,7 +899,7 @@ document.addEventListener('click', e => {
   c.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(60px)' }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
   c.animate([{ height: h + 'px', marginBottom: 0 }, { height: h + 'px', marginBottom: 0, offset: .4 }, { height: 0, marginBottom: '-10px' }], { duration: 480, easing: 'ease', fill: 'forwards' }); setTimeout(() => c.remove(), 480);
 });
-addEventListener('daily:notes', e => e.detail.toast ? toast(e.detail.toast, () => toast('Undone')) : showNotes(e.detail)); // the test window shows samples through this
+addEventListener('daily:notes', e => e.detail.toast ? toast(e.detail.toast, () => toast('Undone'), e.detail.of) : showNotes(e.detail)); // the test window shows samples through this
 // Left open past midnight: move on to the new day.
 function newDay() { const t = today(); if (t === now) return; if (isNow()) month = t.slice(0, 7); now = t; autoRepeat(); if (!typing()) render(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; newDay(); if (!renew()) runSync(); });
