@@ -421,7 +421,7 @@ let onSave, ed = null, after = null;
 function open(html, save, state = null, look = '') {
   const d = $('#dlg'); onSave = save; ed = state; d.className = state ? 'full' : look; // an expense fills the screen; smaller windows stay in the middle
   d.innerHTML = `<form autocomplete="off" novalidate>${html}</form>`;
-  if (!d.open) d.showModal(); d.querySelectorAll('textarea').forEach(grow); fitSum(); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
+  if (!d.open) d.showModal(); d.querySelectorAll('textarea').forEach(grow); if (ed) paintSum(); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
 }
 // A note starts as one line and gets taller as the text needs more lines. The box's borders are added to the text's height.
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + 'px';
@@ -448,10 +448,15 @@ function dateBlock(v) {
 }
 // The head of the window: the category's picture on its own colour, and the amount in large figures.
 const bandFace = v => { const c = v.category && store.category(v.category); return c ? glyph(c.icon) : icon('grid'); }, bandColor = v => v.category ? store.category(v.category).color : '#52737f';
-const band = v => `<div class="band" style="--c:${esc(bandColor(v))}"><button type="button" class="bandface ${v.category ? '' : 'none'} ${iconStyle()}" data-do="morecats" data-box="catpop" aria-label="Choose the category">${bandFace(v)}</button>${btn(icon('calc'), 'calc', 'data-box="calcpop" aria-haspopup="dialog" aria-expanded="false" aria-label="Calculator" title="Calculator"', 'bandcalc')}<label class="bandsum"><span class="sr">Amount (PKR)</span><span class="sumrow"><span aria-hidden="true">Rs</span>${text('amount', v.amount, 'inputmode="decimal" placeholder="0" autofocus')}</span><small id="bandcat">${esc(v.category)}</small></label></div>`;
-function paintBand() { const b = $('#dlg .band'); if (!b) return; b.style.setProperty('--c', bandColor(ed)); const f = b.querySelector('.bandface'); f.innerHTML = bandFace(ed); f.classList.toggle('none', !ed.category); $('#bandcat').textContent = ed.category; }
-// The figures take only the room they need, so “Rs” stays beside them; a long sum gets smaller figures.
-function fitSum() { const i = $('#dlg .band [name=amount]'); if (!i) return; const n = i.value.length; i.closest('.sumrow').style.fontSize = n > 10 ? '22px' : n > 8 ? '29px' : ''; i.style.width = Math.max(1, n) + .25 + 'ch'; }
+const band = v => `<div class="band" style="--c:${esc(bandColor(v))}"><button type="button" class="bandface ${v.category ? '' : 'none'} ${iconStyle()}" data-do="morecats" aria-label="Choose the category"><span>${bandFace(v)}</span></button><button type="button" class="bandsum" data-do="calc" aria-label="Amount"><span class="sumrow"><span>Rs</span><b id="sum">${sumText(v)}</b></span><small id="bandcat"><span>${esc(v.category)}</span></small></button></div>`;
+const sumText = v => hasSum(v) ? fmt(parseAmount(v.amount)) : '0';
+function paintBand() {
+  const b = $('#dlg .band'), n = $('#bandcat'); if (!b || n.lastElementChild.textContent === ed.category) return;
+  b.style.setProperty('--c', bandColor(ed)); const f = b.querySelector('.bandface'); f.classList.toggle('none', !ed.category);
+  swapIn(f, bandFace(ed), 'scale(.4) rotate(-14deg)', 'scale(.5) rotate(10deg)', 520); swapIn(n, esc(ed.category), 'translateY(9px)', 'translateY(-6px)');
+}
+// A long sum gets smaller figures.
+function paintSum() { const b = $('#sum'); if (!b) return; b.textContent = sumText(ed); const n = b.textContent.length; b.parentElement.style.fontSize = n > 11 ? '25px' : n > 8 ? '31px' : ''; }
 // The month shown in the small calendar, with the chosen day filled and a dot on days that have expenses.
 function calHtml(v) {
   const m = v.calMonth, [from, to] = store.period('Monthly', m + '-01'), start = store.period('Weekly', from)[0], days = [], used = new Set(store.range(from, to).map(r => r.date));
@@ -460,22 +465,22 @@ function calHtml(v) {
 <div class="calgrid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="calday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''}" aria-pressed="${d === v.date}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div>
 <div class="calquick">${[['Today', now], ['Yesterday', shiftDay(now, -1)]].map(([n, d]) => btn(n, 'when', `data-v="${d}" aria-pressed="${v.date === d}"`, 'chip')).join('')}</div>`;
 }
-// A small calculator beside the amount. It starts from what is typed there, and "Use" puts the answer in.
+// The number pad, which can also work out a sum. What is typed shows in the head at once.
 const OPS = '+−×÷', KEYS = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '00', '.'];
 function calcIn(p) {
-  let x = String($('#dlg [name=amount]').value).replace(/[,\s]/g, '').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+  p.tabIndex = -1; let x = String(ed.amount ?? '').replace(/[,\s]/g, '').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
   const value = () => { const s = OPS.includes(x.at(-1)) ? x.slice(0, -1) : x; return s ? parseAmount(s) : 0; };
-  const paint = () => { const v = value(), ok = !Number.isNaN(v); p.querySelector('.cx').textContent = x || '0'; p.querySelector('.cv').textContent = ok ? fmt(v) : '–'; const u = p.querySelector('[data-k=use]'); u.disabled = !ok || !(v > 0); u.textContent = ok && v > 0 ? 'Use ' + fmt(v) : 'Use'; };
+  const paint = () => { const v = value(), ok = !Number.isNaN(v); p.querySelector('.cx').textContent = x || '0'; p.querySelector('.cv').textContent = ok ? fmt(v) : '–'; const u = p.querySelector('[data-k=use]'); u.disabled = !ok || !(v > 0); if (ok) { ed.amount = v > 0 ? String(v) : ''; paintSum(); paintFoot(); } };
   const press = k => {
     if (k === 'C') x = ''; else if (k === '⌫') x = x.slice(0, -1);
     else if (k === '=') { const v = value(); if (!Number.isNaN(v)) x = v ? String(v) : ''; }
-    else if (k === 'use') { const v = value(); if (!(v > 0)) return; const i = $('#dlg [name=amount]'); i.value = ed.amount = String(v); fitSum(); $('#dlg .err').textContent = ''; p.hidePopover(); i.focus(); return; }
+    else if (k === 'use') { if (!hasSum(ed)) return; $('#dlg .err').textContent = ''; p.hidePopover(); $('#foot').focus({ preventScroll: true }); return; }
     else if (OPS.includes(k)) { if (!x && k !== '−') return; x = OPS.includes(x.at(-1)) ? x.slice(0, -1) + k : x + k; }
     else if (k === '.') { if (!/\.\d*$/.test(x)) x += /\d$/.test(x) ? '.' : '0.'; }
     else { if (/\.\d\d$/.test(x)) return; x += k; }
     paint();
   };
-  p.innerHTML = `<div class="calc"><div class="cshow"><span class="cx"></span><b class="cv" aria-live="polite"></b></div><div class="ckeys">${KEYS.map(k => `<button type="button" data-k="${k}" class="${OPS.includes(k) || k === '=' ? 'op' : /[C⌫]/.test(k) ? 'fn' : ''}" aria-label="${{ C: 'Clear', '⌫': 'Delete', '÷': 'Divide', '×': 'Times', '−': 'Minus', '+': 'Plus', '=': 'Equals' }[k] || k}">${k}</button>`).join('')}</div><button type="button" class="btn" data-k="use">Use</button></div>`;
+  p.innerHTML = `<div class="calc"><div class="cshow"><span class="cx"></span><b class="cv" aria-live="polite"></b></div><div class="ckeys">${KEYS.map(k => `<button type="button" data-k="${k}" class="${OPS.includes(k) || k === '=' ? 'op' : /[C⌫]/.test(k) ? 'fn' : ''}" aria-label="${{ C: 'Clear', '⌫': 'Delete', '÷': 'Divide', '×': 'Times', '−': 'Minus', '+': 'Plus', '=': 'Equals' }[k] || k}">${k}</button>`).join('')}</div><button type="button" class="btn" data-k="use">Set Amount</button></div>`;
   p.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) press(k); };
   p.onkeydown = e => { const k = { Enter: 'use', Backspace: '⌫', Delete: 'C', Escape: '', '*': '×', '/': '÷', '-': '−', '+': '+', '=': '=', '.': '.' }[e.key] ?? (/^\d$/.test(e.key) ? e.key : ''); if (k) { e.preventDefault(); press(k); } };
   paint();
@@ -515,21 +520,39 @@ function newRepeat() {
   const day = +now.slice(8);
   after = null; entryDialog({ kind: 'repeat', title: '', category: '', group: last('group', store.groups), account: last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '', day, start: now.slice(0, 7), last: '', remind: true });
 }
-// The category is a button at the bottom of the expense window. It opens all of them as pictures, the ones used most first.
-// Until one is chosen the button has the whole width; then Save stands beside it.
+// All categories as pictures, the ones used most first.
 function allCats(v) {
   const l = [...store.data.Categories]; if (v.category && !l.some(c => c.name === v.category)) l.push(store.category(v.category));
   const used = new Map(); for (const r of store.data.Entries) used.set(r.category, (used.get(r.category) || 0) + 1);
   const top = l.filter(c => used.get(c.name)).sort((a, b) => used.get(b.name) - used.get(a.name)).slice(0, 4); return [...top, ...l.filter(c => !top.includes(c))];
 }
-const catBlock = v => `<button type="button" id="catbox" class="btn catbtn ${v.category ? 'alt' : ''}" data-do="morecats" data-box="catpop" aria-haspopup="dialog" aria-expanded="false" ${v.category ? `aria-label="Category: ${esc(v.category)}. Change"` : ''}>${v.category ? named(store.category(v.category)) + icon('up') : 'Select Category'}</button>`;
-function openCats(b) {
-  let p = $('#catpop');
-  if (!p) { p = document.createElement('div'); p.id = 'catpop'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Select category'); p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { dragEnd = Date.now(); $('#dlg [data-box=catpop]')?.setAttribute('aria-expanded', 'false'); } }); }
-  $('#dlg').append(p);
-  p.innerHTML = `<div class="head"><h2>Select category</h2><button type="button" class="ib" data-do="closecats" aria-label="Close">${icon('x')}</button></div>
+// One button at the foot of the expense window leads through it: the category, then the amount, then adding it.
+const hasSum = v => parseAmount(v.amount) > 0;
+const step = v => !v.category ? ['Select Category', 'morecats'] : !hasSum(v) ? ['Enter Amount', 'calc'] : [v.id || v.kind === 'repeat' ? 'Save' : 'Add Transaction', ''];
+const footBtn = v => { const [label, act] = step(v); return `<button id="foot" type="${act ? 'button' : 'submit'}" class="btn foot ${act ? '' : 'ready'}" ${act ? `data-do="${act}"` : ''}><span>${label}</span></button>`; };
+const EASE = 'cubic-bezier(.22, 1, .36, 1)';
+// Puts new content in place of the old one: the old fades away while the new comes in.
+function swapIn(box, html, from, to = from, ms = 420) {
+  const old = box.lastElementChild, neu = document.createElement('span'); neu.innerHTML = html; [...box.children].slice(0, -1).forEach(x => x.remove()); box.append(neu);
+  if (!old) return; if (calm()) return old.remove();
+  old.getAnimations().forEach(a => a.cancel()); old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: to }], { duration: ms * .6, easing: 'ease', fill: 'forwards' }); setTimeout(() => old.remove(), ms * .6);
+  neu.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: ms, easing: EASE });
+}
+function paintFoot() {
+  const b = $('#foot'); if (!b) return; const [label, act] = step(ed); if (b.lastElementChild.textContent === label) return;
+  act ? b.dataset.do = act : delete b.dataset.do; b.type = act ? 'button' : 'submit'; b.classList.toggle('ready', !act); swapIn(b, label, 'translateY(14px)', 'translateY(-14px)');
+}
+// A sheet that slides up over the expense window: the categories or the number pad.
+function openSheet(id, label, fill) {
+  let p = document.getElementById(id);
+  if (!p) { p = document.createElement('div'); p.id = id; p.className = 'popsheet'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', label); p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') dragEnd = Date.now(); }); } // the press that closes it does nothing else
+  $('#dlg').append(p); fill(p); p.showPopover(); return p;
+}
+function openCats() {
+  const p = openSheet('catpop', 'Select Category', p => {
+  p.innerHTML = `<div class="head"><h2>Select Category</h2><button type="button" class="ib" data-do="closecats" aria-label="Close">${icon('x')}</button></div>
 <div class="cattiles">${allCats(ed).map(c => `<button type="button" class="cattile" data-do="pickcat" data-v="${esc(c.name)}" aria-pressed="${c.name === ed.category}">${face(c.icon, c.color)}<span>${esc(c.name)}</span></button>`).join('')}<button type="button" class="cattile add" data-do="newin" data-v="category"><span class="face">${icon('plus')}</span><span>New</span></button></div>`;
-  p.showPopover(); b.setAttribute('aria-expanded', 'true');
+  });
   (p.querySelector('[aria-pressed=true]') || p.querySelector('.cattile')).focus({ preventScroll: true });
 }
 const closeCats = () => { const p = $('#catpop'); if (p?.matches(':popover-open')) p.hidePopover(); };
@@ -543,10 +566,10 @@ ${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills types" r
 <fieldset><legend>Spent on</legend><div class="pills even" ${room(store.groups, 15, 29)}>${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${btn(icon('plus'), 'newin', 'data-v="group" aria-label="New group" title="New group"', 'newpill sq')}</div></fieldset>
 <fieldset><legend>Paid from</legend><div class="pills even" ${room(store.accounts, 15, 66)}>${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${btn(icon('plus'), 'newin', 'data-v="account" aria-label="New account" title="New account"', 'newpill sq')}</div></fieldset>
 ${field('Note (optional)', `<textarea name="note" rows="1" maxlength="300">${esc(v.note)}</textarea>`)}
-${v.id ? `<div class="rowacts">${del(rep ? 'rmrepeat' : up ? 'rmupcoming' : 'delete', v.id)}${up ? btn(icon('check') + 'Mark as paid', 'paid', `data-id="${esc(v.id)}"`, 'btn alt') : ''}</div>` : ''}<div class="acts catacts"><p class="err" role="alert"></p>${catBlock(v)}<button class="btn save">Save</button></div>`, () => {
+${v.id ? `<div class="rowacts">${del(rep ? 'rmrepeat' : up ? 'rmupcoming' : 'delete', v.id)}${up ? btn(icon('check') + 'Mark as paid', 'paid', `data-id="${esc(v.id)}"`, 'btn alt') : ''}</div>` : ''}<div class="acts catacts"><p class="err" role="alert"></p>${footBtn(v)}</div>`, () => {
     const amount = parseAmount(v.amount);
     if (!(amount > 0)) return 'Enter an amount, for example 1500.';
-    if (!v.category) { openCats($('#catbox')); return 'Choose a category.'; }
+    if (!v.category) return 'Choose a category.';
     if (!v.group) return 'Choose what it was spent on, for example Personal or Home.';
     if (!v.account) return 'Choose an account.';
     if (rep) {
@@ -587,7 +610,7 @@ function showSugg(list) {
   const b = $('#sugg'), i = $('#dlg [name=title]'); if (!b) return; sugg = list; at = -1; b.hidden = !list.length; i.setAttribute('aria-expanded', !!list.length); i.removeAttribute('aria-activedescendant');
   b.innerHTML = list.map((x, n) => { const c = store.category(x.category); return `<button type="button" tabindex="-1" role="option" id="sg-${n}" data-do="usetitle" data-v="${n}">${face(c.icon, c.color)}<span class="main">${esc(x.title)}<small>${esc(c.name)}</small></span></button>`; }).join('');
 }
-function setCategory(name) { ed.category = name; $('#catbox').outerHTML = catBlock(ed); paintBand(); }
+function setCategory(name) { ed.category = name; paintBand(); paintFoot(); }
 function useTitle(x) { const i = $('#dlg [name=title]'); i.value = ed.title = x.title; setCategory(x.category); showSugg([]); $('#dlg .err').textContent = ''; }
 document.addEventListener('keydown', e => {
   if (!sugg.length || e.target.name !== 'title') return;
@@ -717,12 +740,12 @@ const act = {
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
   when: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
-  cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', p => { p.innerHTML = calHtml(ed); }); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeIn), calc: (d, b) => openBox(b, 'calcpop', 'Calculator', calcIn),
+  cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', p => { p.innerHTML = calHtml(ed); }); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeIn), calc: () => { openSheet('calcpop', 'Enter Amount', calcIn).focus({ preventScroll: true }); },
   calm: d => { ed.calMonth = shiftMonth(ed.calMonth, +d.v); $('#calpop').innerHTML = calHtml(ed); $(`#calpop [data-do=calm][data-v="${d.v}"]`).focus(); },
   calday: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
-  morecats: (d, b) => openCats(b), closecats: () => { closeCats(); $('#dlg [data-do=morecats]')?.focus(); },
-  pickcat: d => { ed.picked = true; closeCats(); setCategory(d.v); $('#dlg .err').textContent = ''; $('#dlg .save').focus({ preventScroll: true }); },
+  morecats: () => openCats(), closecats: () => { closeCats(); $('#foot').focus(); },
+  pickcat: d => { ed.picked = true; closeCats(); setCategory(d.v); $('#dlg .err').textContent = ''; $('#foot').focus({ preventScroll: true }); },
   newin: d => { closeCats(); const v = ed; after = made => { if (made) v[d.v] = made; entryDialog(v); }; ({ category: categoryDialog, group: groupDialog, account: accountDialog })[d.v](); },
   delete: d => remove('Entries', d.id, 'Expense deleted'), rmcategory: d => remove('Categories', d.id, 'Category deleted. Its transactions are kept.'),
   rmaccount: d => removeNamed('Accounts', d.id, 'account'), rmgroup: d => removeNamed('Groups', d.id, 'group'),
@@ -762,7 +785,6 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f === 'q') { F.q = t.value; limit = 200; return render(); }
   if (t.name === 'xmin' || t.name === 'xmax') paintAmount(t);
-  if (t.name === 'amount') fitSum();
   if (t.matches('textarea')) grow(t);
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
