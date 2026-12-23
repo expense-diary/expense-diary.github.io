@@ -11,6 +11,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const fmt = n => (n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }), rs = n => (n < 0 ? '−' : '') + 'Rs ' + fmt(Math.abs(n));
 const date = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-GB', o);
 const dName = d => { const n = daysBetween(d, today()); return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : n === -1 ? 'Tomorrow' : date(d, { weekday: 'long', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }) }); };
+const dayText = d => Math.abs(daysBetween(d, today())) < 2 ? dName(d) : date(d, { weekday: 'short', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }) });
 const mName = m => date(m + '-01', { month: 'long', year: 'numeric' });
 const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 const PAGES = { home: 'Home', transactions: 'Transactions', summary: 'Summary', settings: 'Settings' };
@@ -230,10 +231,10 @@ function shift(d, dx) {
 }
 // A row of pictures is pulled sideways with the mouse too, or turned with its wheel.
 let pull = null;
-document.addEventListener('pointerdown', e => { const s = e.pointerType === 'mouse' && !e.button && e.target.closest('.tilerow'); pull = s ? { s, x: e.clientX, left: s.scrollLeft, on: false } : null; });
+document.addEventListener('pointerdown', e => { const s = e.pointerType === 'mouse' && !e.button && e.target.closest('.tilerow, .grouprow'); pull = s ? { s, x: e.clientX, left: s.scrollLeft, on: false } : null; });
 document.addEventListener('pointermove', e => { if (!pull) return; const dx = e.clientX - pull.x; if (pull.on ||= Math.abs(dx) > 6) pull.s.scrollLeft = pull.left - dx; });
 document.addEventListener('pointerup', () => { if (pull?.on) dragEnd = Date.now(); pull = null; });
-document.addEventListener('wheel', e => { const s = e.target.closest?.('.tilerow'); if (s && !e.deltaX && s.scrollWidth > s.clientWidth) { e.preventDefault(); s.scrollLeft += e.deltaY; } }, { passive: false });
+document.addEventListener('wheel', e => { const s = e.target.closest?.('.tilerow, .grouprow'); if (s && !e.deltaX && s.scrollWidth > s.clientWidth) { e.preventDefault(); s.scrollLeft += e.deltaY; } }, { passive: false });
 document.addEventListener('pointerdown', e => {
   drag = grab = null; if (page !== 'transactions' || !$('.mstrip') || !e.isPrimary || e.button) return;
   const s = e.target.closest('.mstrip'); if (s) { if (e.pointerType === 'mouse') grab = { s, x: e.clientX, left: s.scrollLeft, on: false }; return; } // a finger slides the row by itself
@@ -440,10 +441,11 @@ const clock = () => new Date().toTimeString().slice(0, 5);
 function newEntry() {
   const at = k => page === 'detail' && detail.k === k && detail.v; after = null;
   entryDialog({ type: 'default', date: now, time: clock(), title: '', category: '', group: at('group') || last('group', store.groups), account: at('account') || last('account', store.accounts) || store.accounts[0]?.name, amount: '', note: '' });
+  openTitle();
 }
 // When it was: quick buttons, a button that opens a small calendar beside it, and the time.
 function dateBlock(v) {
-  const n = daysBetween(v.date, now), day = Math.abs(n) < 2 ? dName(v.date) : date(v.date, { weekday: 'short', day: 'numeric', month: 'short', ...(v.date.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }) });
+  const day = dayText(v.date);
   return `<div id="datebox" class="whenrow" role="group" aria-label="Date and time"><button type="button" class="daybtn" data-do="cal" data-box="calpop" aria-haspopup="dialog" aria-expanded="false"><i>${icon('cal')}</i><span>${day}</span></button><button type="button" class="hourbtn" id="timetext" data-do="time" data-box="timepop" aria-haspopup="dialog" aria-expanded="false" aria-label="Time">${timeText(v.time)}</button></div>`;
 }
 // The head of the window: the category's picture on its own colour, and the amount in large figures.
@@ -468,23 +470,23 @@ function calHtml(v) {
 // The number pad, which can also work out a sum. What is typed shows in the head at once.
 const OPS = '+−×÷', KEYS = ['1', '2', '3', '÷', '4', '5', '6', '×', '7', '8', '9', '−', '.', '0', '⌫', '+'];
 function calcIn(p) {
-  p.tabIndex = -1; let x = String(ed.amount ?? '').replace(/[,\s]/g, '').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+  const adds = !hasSum(ed) && !ed.id; p.tabIndex = -1; let x = String(ed.amount ?? '').replace(/[,\s]/g, '').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
   const value = () => { const s = OPS.includes(x.at(-1)) ? x.slice(0, -1) : x; return s ? parseAmount(s) : 0; };
   const paint = () => {
-    const v = value(), ok = !Number.isNaN(v), sum = [...x].some(k => OPS.includes(k)); p.querySelector('.cx').textContent = sum ? x + (ok ? ' = ' + fmt(v) : '') : '';
-    p.querySelector('[data-k=use]').disabled = !(v > 0); if (ok) { ed.amount = v > 0 ? String(v) : ''; paintSum(); paintFoot(); }
+    const v = value(), ok = !Number.isNaN(v), sum = [...x].some(k => OPS.includes(k)); p.querySelector('.cx').textContent = sum ? x : '';
+    p.querySelector('[data-k=use]').disabled = !(v > 0); if (ok) { ed.amount = v > 0 ? String(v) : ''; paintSum(); paintFoot(); } p.querySelector('.padsum b').textContent = sumText(ed);
   };
   const press = k => {
     if (k === 'C') x = ''; else if (k === '⌫') x = x.slice(0, -1);
     else if (k === '=') { const v = value(); if (!Number.isNaN(v)) x = v ? String(v) : ''; }
-    else if (k === 'use') { if (!hasSum(ed)) return; $('#dlg .err').textContent = ''; p.hidePopover(); $('#foot').focus({ preventScroll: true }); return; }
+    else if (k === 'use') { if (!hasSum(ed)) return; $('#dlg .err').textContent = ''; p.hidePopover(); if (adds && ed.category) $('#dlg form').requestSubmit(); else $('#foot').focus({ preventScroll: true }); return; }
     else if (OPS.includes(k)) { if (!x && k !== '−') return; x = OPS.includes(x.at(-1)) ? x.slice(0, -1) + k : x + k; }
     else if (k === '.') { if (!/\.\d*$/.test(x)) x += /\d$/.test(x) ? '.' : '0.'; }
     else { if (/\.\d\d$/.test(x)) return; x += k; }
     paint();
   };
   const names = { '⌫': 'Delete', '÷': 'Divide', '×': 'Times', '−': 'Minus', '+': 'Plus' };
-  p.innerHTML = `<div class="padhead"><h2>Enter Amount</h2><span class="cx" aria-live="polite"></span></div><div class="pad">${KEYS.map(k => `<button type="button" data-k="${k}" aria-label="${names[k] || k}">${k === '⌫' ? '<svg class="bksp" viewBox="0 0 28 22" aria-hidden="true"><path d="M9 1h16a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9L0 11z"/><path class="cross" d="M13 7l8 8M21 7l-8 8"/></svg>' : k}</button>`).join('')}</div><button type="button" class="btn padset" data-k="use">Set Amount</button>`;
+  p.innerHTML = `<div class="padhead"><h2>Enter Amount</h2></div><div class="padsum"><span class="cx"></span><span class="big2">Rs <b aria-live="polite"></b></span></div><div class="grouprow" role="group" aria-label="Spent on">${store.groups.map(g => pill('radio', 'stepgroup', g.name, esc(g.name), g.name === ed.group, g.color)).join('')}${btn(icon('plus'), 'newin', 'data-v="group" aria-label="New group" title="New group"', 'newpill sq')}</div><div class="pad">${KEYS.map(k => `<button type="button" data-k="${k}" aria-label="${names[k] || k}">${k === '⌫' ? '<svg class="bksp" viewBox="0 0 28 22" aria-hidden="true"><path d="M9 1h16a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9L0 11z"/><path class="cross" d="M13 7l8 8M21 7l-8 8"/></svg>' : k}</button>`).join('')}</div><button type="button" class="btn padset" data-k="use">${!adds ? 'Set Amount' : ed.kind === 'repeat' ? 'Save' : 'Add Transaction'}</button>`;
   // Holding the delete key empties the sum.
   let hold, held = false; const d = p.querySelector('[data-k="⌫"]'); d.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; press('C'); }, 480); }; d.onpointerup = d.onpointerleave = d.onpointercancel = () => clearTimeout(hold);
   p.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k === '⌫' && held) { held = false; return; } if (k) press(k); };
@@ -503,7 +505,7 @@ function openBox(b, id, label, fill) {
     p = document.createElement('div'); p.id = id; p.className = 'calpick'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', label);
     p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { boxShut = { id, at: Date.now() }; $(`#dlg [data-box=${id}]`)?.setAttribute('aria-expanded', 'false'); } });
   }
-  $('#dlg').append(p); fill(p); p.showPopover(); b.setAttribute('aria-expanded', 'true');
+  (b.closest('.popsheet') || $('#dlg')).append(p); fill(p); p.showPopover(); b.setAttribute('aria-expanded', 'true');
   const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, up = r.bottom + h + 10 > innerHeight && r.top > h + 10;
   p.style.left = Math.max(10, Math.min(r.left, innerWidth - w - 10)) + 'px';
   p.style.top = (up ? r.top - h - 6 : Math.max(10, Math.min(r.bottom + 6, innerHeight - h - 10))) + 'px';
@@ -511,7 +513,7 @@ function openBox(b, id, label, fill) {
 }
 // A new expense takes the time now while its date is today. For another day that would be wrong, so it is left empty, unless a time was chosen.
 const setDate = d => { ed.date = d; if (!ed.id && !ed.timed) ed.time = d === now ? clock() : ''; redate(); };
-const redate = () => { $('#datebox').outerHTML = dateBlock(ed); const s = $('#repbox'); if (s) s.innerHTML = subBox(ed); };
+const redate = () => { const d = $('#titlepop .sheetday span'); if (d) d.textContent = dayText(ed.date); $('#datebox').outerHTML = dateBlock(ed); const s = $('#repbox'); if (s) s.innerHTML = subBox(ed); };
 // The three kinds of a new expense. A subscription is written now and then adds itself every month.
 const TYPES = [['default', 'Default'], ['upcoming', 'Upcoming'], ['subscription', 'Subscription']];
 const subBox = v => v.type !== 'subscription' ? '' : `<p class="mute subnote">${icon('repeat')}Added by itself on the ${nth(+v.date.slice(8))} of every month.</p><div class="pills">${pill('checkbox', 'remind', '1', icon('bell') + 'Remind me a day before', v.remind, '', 'id="x-remind"')}</div>`;
@@ -554,6 +556,23 @@ function openSheet(id, label, fill) {
   if (!p) { p = document.createElement('div'); p.id = id; p.className = 'popsheet'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', label); p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') dragEnd = Date.now(); }); } // the press that closes it does nothing else
   $('#dlg').append(p); fill(p); p.showPopover(); return p;
 }
+// The steps of a new expense follow each other by themselves: title, category, amount. A press outside a step leaves it for the whole window.
+let tsugg = [];
+const titleRows = () => tsugg.map((x, n) => { const c = store.category(x.category); return `<button type="button" class="trow" data-do="taketitle" data-v="${n}">${face(c.icon, c.color)}<span class="main"><b>${esc(c.name)}</b><small>${esc(x.title)}</small></span></button>`; }).join('');
+function openTitle() {
+  tsugg = [];
+  const p = openSheet('titlepop', 'Enter Title', p => {
+    p.innerHTML = `<div class="padhead"><h2>Enter Title</h2><button type="button" class="sheetday" data-do="cal" data-box="calpop" aria-label="Date">${icon('cal')}<span>${dayText(ed.date)}</span></button></div><input type="text" name="steptitle" value="${esc(ed.title)}" maxlength="80" placeholder="Title" aria-label="Title" enterkeyhint="next"><div class="trows"></div><button type="button" class="btn padset step" data-do="morecats">Select Category</button>`;
+  });
+  p.querySelector('input').focus({ preventScroll: true });
+}
+// The title typed in the first step. The sheet grows and shrinks smoothly with the suggestions.
+function stepTitle(v) {
+  ed.title = v; const own = $('#dlg [name=title]'); if (own) own.value = v;
+  const p = $('#titlepop'), h = p.offsetHeight; tsugg = store.suggest(v, 3); p.querySelector('.trows').innerHTML = titleRows();
+  const d = p.offsetHeight - h; if (d && !calm()) p.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 320, easing: EASE });
+}
+const nextStep = () => !hasSum(ed) && !ed.id ? act.calc() : $('#foot').focus({ preventScroll: true });
 function openCats() {
   const p = openSheet('catpop', 'Select Category', p => {
   p.innerHTML = `<div class="head"><h2>Select Category</h2><button type="button" class="ib" data-do="closecats" aria-label="Close">${icon('x')}</button></div>
@@ -562,8 +581,19 @@ function openCats() {
   (p.querySelector('[aria-pressed=true]') || p.querySelector('.cattile')).focus({ preventScroll: true });
 }
 const closeCats = () => { const p = $('#catpop'); if (p?.matches(':popover-open')) p.hidePopover(); };
+// What has been written so far, to tell whether leaving would lose anything.
+const written = v => JSON.stringify([v.title.trim(), hasSum(v) ? parseAmount(v.amount) : 0, v.category, v.group, v.account, v.date, v.timed ? v.time : '', v.note.trim(), v.type, v.day, !!v.remind]);
+function ask(title, words, yes, go) {
+  let d = $('#ask'); if (!d) { d = document.createElement('dialog'); d.id = 'ask'; document.body.append(d); }
+  d.innerHTML = `<div class="askbox">${icon('alert')}<h2>${title}</h2><p>${words}</p><div>${btn('Cancel', 'asked', '', 'btn alt')}${btn(yes, 'asked', 'data-v="1"', 'btn')}</div></div>`; d.go = go; d.showModal();
+}
+function leave() {
+  if (ed && !after && ed.mark && written(ed) !== ed.mark) return ask('Discard Changes?', 'Are you sure you want to discard your changes?', 'Discard', () => closeDlg());
+  closeDlg();
+}
 // Everything about one expense in one window.
 function entryDialog(v) {
+  v.mark ??= written(v);
   const rep = v.kind === 'repeat', up = v.table === 'Upcoming', from = !rep && v.id?.startsWith('rep-') && store.data.Repeats.find(r => v.id.startsWith(`rep-${r.id}-`));
   open(`<div class="fullhead">${btn(icon('back'), 'close', 'aria-label="Close" title="Close"', 'ib')}<h2>${rep ? (v.id ? 'Edit repeating expense' : 'New repeating expense') + tip('repeat') : (up ? 'Upcoming expense' : (v.id ? 'Edit' : 'Add') + ' expense') + tip(up ? 'upcoming' : 'entry')}</h2></div>${from ? `<p class="mute">Added by itself from the repeating expense “${esc(from.title || from.category)}”. Changing it here changes only this month.</p>` : ''}
 ${band(v)}
@@ -624,6 +654,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && at >= 0) useTitle(sugg[at]); else if (e.key === 'Escape') showSugg([]); else return;
   e.preventDefault();
 });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.name === 'steptitle') { e.preventDefault(); openCats(); } });
 document.addEventListener('mousedown', e => { if (e.target.closest('#sugg')) e.preventDefault(); }); // keeps the cursor in the title
 document.addEventListener('focusout', e => { if (e.target.name === 'title' && e.target.closest('#dlg')) showSugg([]); });
 const swatches = v => `<fieldset><legend>Colour</legend><div class="swatches">${[...new Set(['#1c9a38', '#3d5bd6', '#c23a33', ...COLORS, v])].map((x, i) => `<label style="--c:${esc(x)}"><input type="radio" name="color" value="${esc(x)}" aria-label="Colour ${i + 1}" ${x === v ? 'checked' : ''}><i></i></label>`).join('')}</div></fieldset>`;
@@ -745,14 +776,15 @@ const act = {
   rmrepeat: d => remove('Repeats', d.id, 'Repeating expense stopped. Expenses already added stay.'),
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
-  when: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
+  when: d => { $('#calpop').hidePopover(); setDate(d.v); ($('#titlepop:popover-open input') || $('#dlg .daybtn')).focus(); },
   cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', p => { p.innerHTML = calHtml(ed); }); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeIn), calc: () => { openSheet('calcpop', 'Enter Amount', calcIn).focus({ preventScroll: true }); },
   calm: d => { ed.calMonth = shiftMonth(ed.calMonth, +d.v); $('#calpop').innerHTML = calHtml(ed); $(`#calpop [data-do=calm][data-v="${d.v}"]`).focus(); },
-  calday: d => { $('#calpop').hidePopover(); setDate(d.v); $('#dlg [data-do=cal]').focus(); },
+  calday: d => { $('#calpop').hidePopover(); setDate(d.v); ($('#titlepop:popover-open input') || $('#dlg .daybtn')).focus(); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
   morecats: () => openCats(), closecats: () => { closeCats(); $('#foot').focus(); },
-  pickcat: d => { ed.picked = true; closeCats(); setCategory(d.v); $('#dlg .err').textContent = ''; $('#foot').focus({ preventScroll: true }); },
-  newin: d => { closeCats(); const v = ed; after = made => { if (made) v[d.v] = made; entryDialog(v); }; ({ category: categoryDialog, group: groupDialog, account: accountDialog })[d.v](); },
+  pickcat: d => { ed.picked = true; closeCats(); setCategory(d.v); $('#dlg .err').textContent = ''; nextStep(); },
+  taketitle: d => { const x = tsugg[d.v]; ed.title = $('#dlg [name=title]').value = x.title; ed.picked = true; setCategory(x.category); nextStep(); },
+  newin: d => { document.querySelectorAll('.popsheet:popover-open').forEach(p => p.hidePopover()); const v = ed; after = made => { if (made) v[d.v] = made; entryDialog(v); }; ({ category: categoryDialog, group: groupDialog, account: accountDialog })[d.v](); },
   delete: d => remove('Entries', d.id, 'Expense deleted'), rmcategory: d => remove('Categories', d.id, 'Category deleted. Its transactions are kept.'),
   rmaccount: d => removeNamed('Accounts', d.id, 'account'), rmgroup: d => removeNamed('Groups', d.id, 'group'),
   amount: d => amountDialog(d.v), account: d => accountDialog(d.v && store.accounts.find(a => a.name === d.v)), group: d => groupDialog(d.v && store.group(d.v)), category: d => categoryDialog(d.id && find('Categories', d.id)),
@@ -768,7 +800,7 @@ const act = {
   rday: d => { const r = pickR; if (r.pick === 'from' || d.v < r.from) { r.from = d.v; if (r.to < d.v) r.to = ''; } else r.to = d.v; r.pick = 'to'; paintRange(`[data-do=rday][data-v="${d.v}"]`); },
   unfilter: d => { if (d.k === 'cats' || d.k === 'kinds') F[d.k] = F[d.k].filter(x => x !== d.v); else if (d.k === 'amount') F.min = F.max = 0; else F[d.k] = ''; limit = 200; render(); $('#f-btn')?.focus(); }, more: () => { limit += 200; render(); },
   back: () => { if (history.state?.inApp) history.back(); else go('home'); },
-  close: () => closeDlg(), signin: () => signIn('choose'), signout: signOut,
+  close: () => leave(), asked: d => { const a = $('#ask'); a.close(); if (d.v) a.go(); }, signin: () => signIn('choose'), signout: signOut,
   status: () => !signedIn() ? signIn('choose') : !ready() ? signIn('hint') : runSync(),
   recreate: () => { store.load(); store.p.sheetId = ''; store.save(); queueAll(store); status = statusErr = ''; runSync(); },
   backup: () => saveCopy('expense-diary'),
@@ -786,11 +818,13 @@ let outside = false;
 const offSheet = e => { const d = $('#dlg'), r = d.getBoundingClientRect(); return e.target === d && d.classList.contains('sheet') && (e.clientY < r.top || e.clientX < r.left || e.clientX > r.right); };
 $('#dlg').addEventListener('pointerdown', e => { outside = offSheet(e); });
 $('#dlg').addEventListener('click', e => { if (outside && offSheet(e)) closeDlg(); });
-$('#dlg').addEventListener('cancel', e => { if (after) { e.preventDefault(); closeDlg(); } });
+$('#dlg').addEventListener('cancel', e => { if (e.target !== $('#dlg')) return; if (after) { e.preventDefault(); closeDlg(); } else if (ed) { e.preventDefault(); leave(); } });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f === 'q') { F.q = t.value; limit = 200; return render(); }
   if (t.name === 'xmin' || t.name === 'xmax') paintAmount(t);
+  if (t.name === 'steptitle') return stepTitle(t.value);
+  if (t.name === 'stepgroup') { ed.group = t.value; const r = [...document.querySelectorAll('#dlg [name=group]')].find(x => x.value === t.value); if (r) r.checked = true; return; }
   if (t.matches('textarea')) grow(t);
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
@@ -813,6 +847,8 @@ document.addEventListener('change', e => {
 });
 addEventListener('storage', e => { if (e.key === P + store.email) { store.load(); if (!typing()) render(); } });
 addEventListener('resize', () => { if (strip && !drag?.on && !grab) { strip.touched = false; placeStrip(); } });
+const vv = window.visualViewport;
+if (vv) { const lift = () => document.documentElement.style.setProperty('--kb', (vv.scale > 1.01 ? 0 : Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))) + 'px'); vv.addEventListener('resize', lift); vv.addEventListener('scroll', lift); }
 addEventListener('online', runSync); addEventListener('offline', paintStatus);
 
 // Google's pass lasts an hour. Renew it without a tap when the app is opened; try once, then show "Tap to reconnect".
