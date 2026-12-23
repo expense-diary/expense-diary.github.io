@@ -515,7 +515,7 @@ function allCats(v) {
   const used = new Map(); for (const r of store.data.Entries) used.set(r.category, (used.get(r.category) || 0) + 1);
   const top = l.filter(c => used.get(c.name)).sort((a, b) => used.get(b.name) - used.get(a.name)).slice(0, 4); return [...top, ...l.filter(c => !top.includes(c))];
 }
-const catBlock = v => `<button type="button" id="catbox" class="btn catbtn ${v.category ? 'alt' : ''}" data-do="morecats" data-box="catpop" aria-haspopup="dialog" aria-expanded="false" ${v.category ? `aria-label="Category: ${esc(v.category)}. Change"` : ''}>${v.category ? named(store.category(v.category)) + icon('up') : icon('grid') + 'Select category'}</button>`;
+const catBlock = v => `<button type="button" id="catbox" class="btn catbtn ${v.category ? 'alt' : ''}" data-do="morecats" data-box="catpop" aria-haspopup="dialog" aria-expanded="false" ${v.category ? `aria-label="Category: ${esc(v.category)}. Change"` : ''}>${v.category ? named(store.category(v.category)) + icon('up') : 'Select Category'}</button>`;
 function openCats(b) {
   let p = $('#catpop');
   if (!p) { p = document.createElement('div'); p.id = 'catpop'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Select category'); p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { dragEnd = Date.now(); $('#dlg [data-box=catpop]')?.setAttribute('aria-expanded', 'false'); } }); }
