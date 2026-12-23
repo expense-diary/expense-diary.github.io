@@ -155,10 +155,10 @@ function tickCard() {
   const shut = folded('');
   return `<section class="tickbar"><div class="fold ${shut ? 'shut' : ''}"><button type="button" class="foldhead" id="fold" data-do="fold" data-v="" data-what="accounts" aria-expanded="${!shut}" aria-label="Accounts" title="${shut ? 'Show' : 'Hide'} accounts"><span><i>Account</i>${F.accounts.length ? F.accounts.map(esc).join(', ') : 'All'}</span>${icon('up')}</button><div class="foldbody"><div class="foldin">${ticks('accounts', 'Account', store.accounts, () => '')}</div></div></div>${ticks('groups', 'Spent on', store.groups, g => g.color)}</section>`;
 }
-// The room the longest name needs in a row of equal buttons, with its tick (and icon): wider names mean fewer in a row, never a cut one.
-let ruler; const room = (list, size, extra) => { ruler ||= document.createElement('canvas').getContext('2d'); ruler.font = `600 ${size}px ${getComputedStyle(document.body).fontFamily}`; return `style="--w:${Math.ceil(Math.max(20, ...list.map(x => ruler.measureText(x.name).width))) + extra}px"`; };
+// The room the longest name needs in a row of equal buttons, with its tick (and icon). When they do not all fit, the row slides sideways.
+let ruler; const room = (list, size, extra) => { ruler ||= document.createElement('canvas').getContext('2d'); ruler.font = `600 ${size}px ${getComputedStyle(document.body).fontFamily}`; return `style="--w:${Math.min(210, Math.ceil(Math.max(20, ...list.map(x => ruler.measureText(x.name).width))) + extra)}px"`; };
 // Accounts or groups to show, as equal buttons beside a small “All”.
-const ticks = (k, label, list, color) => `<fieldset><legend>${label}</legend><div class="tickrow">${pill('checkbox', k, '', 'All', !F[k].length, '', `id="t-${k}" data-all="${k}"`)}<div class="pills equal" ${room(list, innerWidth < 375 ? 14 : 15, k === 'accounts' ? 58 : 21)}>${list.map((x, i) => pill('checkbox', k, x.name, k === 'accounts' ? named(x) : esc(x.name), F[k].includes(x.name), color(x), `id="t-${k}-${i}" data-tick="${k}"`)).join('')}</div></div></fieldset>`;
+const ticks = (k, label, list, color) => `<fieldset><legend>${label}</legend><div class="tickrow">${pill('checkbox', k, '', 'All', !F[k].length, '', `id="t-${k}" data-all="${k}"`)}<div class="pills equal slide" data-keep="${k}" ${room(list, innerWidth < 375 ? 14 : 15, k === 'accounts' ? 58 : 21)}>${list.map((x, i) => pill('checkbox', k, x.name, k === 'accounts' ? named(x) : esc(x.name), F[k].includes(x.name), color(x), `id="t-${k}-${i}" data-tick="${k}"`)).join('')}</div></div></fieldset>`;
 const monthBar = (text = mName(month), step = 'month') => `<div class="month">${btn(icon('left'), step, 'data-v="-1" aria-label="Previous"', 'ib')}<h1>${text}</h1>${btn(icon('right'), step, 'data-v="1" aria-label="Next"', 'ib')}</div>${isNow() ? '' : btn('This month', 'today', '', 'chip')}`;
 
 // Months in a row that slides sideways, from the first month with expenses (at least a year back) to two months ahead.
@@ -229,16 +229,21 @@ function shift(d, dx) {
   box.style.height = to && d.tall > d.high ? d.high + (d.tall - d.high) * p + 'px' : '';
   if (to) { const x = middle(s, b) + (middle(s, n) - middle(s, b)) * p; strip.touched = false; s.scrollLeft = x; lineAt(s, x + s.clientWidth / 2); }
 }
+// Rows that slide keep their place when the page is drawn again, and bring what was just chosen fully into view.
+const slides = s => !!s && s.scrollWidth > s.clientWidth + 1;
+// Equal parts while all of them fit. With more, each is as wide as its own name, so adding one changes none of the others.
+function fitRows(root = document) { root.querySelectorAll('.slide:not(.tiles, .grouprow)').forEach(s => { s.classList.remove('over'); if (slides(s)) s.classList.add('over'); }); }
+function reveal(el, smooth) { const s = el?.closest('.slide'), b = el?.closest('.pill'); if (!b || !slides(s)) return; s.scrollTo({ left: b.offsetLeft - s.offsetLeft + b.offsetWidth / 2 - s.clientWidth / 2, behavior: smooth && !calm() ? 'smooth' : 'auto' }); }
 // A row of pictures is pulled sideways with the mouse too, or turned with its wheel.
 let pull = null;
-document.addEventListener('pointerdown', e => { const s = e.pointerType === 'mouse' && !e.button && e.target.closest('.tilerow, .grouprow'); pull = s ? { s, x: e.clientX, left: s.scrollLeft, on: false } : null; });
+document.addEventListener('pointerdown', e => { const s = e.pointerType === 'mouse' && !e.button && e.target.closest('.tilerow, .slide'); pull = s ? { s, x: e.clientX, left: s.scrollLeft, on: false } : null; });
 document.addEventListener('pointermove', e => { if (!pull) return; const dx = e.clientX - pull.x; if (pull.on ||= Math.abs(dx) > 6) pull.s.scrollLeft = pull.left - dx; });
 document.addEventListener('pointerup', () => { if (pull?.on) dragEnd = Date.now(); pull = null; });
-document.addEventListener('wheel', e => { const s = e.target.closest?.('.tilerow, .grouprow'); if (s && !e.deltaX && s.scrollWidth > s.clientWidth) { e.preventDefault(); s.scrollLeft += e.deltaY; } }, { passive: false });
+document.addEventListener('wheel', e => { const s = e.target.closest?.('.tilerow'); if (s && !e.deltaX && s.scrollWidth > s.clientWidth) { e.preventDefault(); s.scrollLeft += e.deltaY; } }, { passive: false });
 document.addEventListener('pointerdown', e => {
   drag = grab = null; if (page !== 'transactions' || !$('.mstrip') || !e.isPrimary || e.button) return;
   const s = e.target.closest('.mstrip'); if (s) { if (e.pointerType === 'mouse') grab = { s, x: e.clientX, left: s.scrollLeft, on: false }; return; } // a finger slides the row by itself
-  if (e.target.closest('.txgrid, .tickbar') && !e.target.closest('input[type=text]')) drag = { x: e.clientX, y: e.clientY, at: Date.now(), on: false, dx: 0 };
+  if (e.target.closest('.txgrid, .tickbar') && !e.target.closest('input[type=text]') && !slides(e.target.closest('.slide'))) drag = { x: e.clientX, y: e.clientY, at: Date.now(), on: false, dx: 0 };
 });
 document.addEventListener('pointermove', e => {
   if (grab) { const dx = e.clientX - grab.x; if (!grab.on && Math.abs(dx) < 6) return; grab.on = true; strip.touched = true; grab.s.scrollLeft = grab.left - dx; lineAt(grab.s, grab.s.scrollLeft + grab.s.clientWidth / 2); return; }
@@ -299,7 +304,7 @@ function filterDialog() {
 <div class="tilerow" role="group" aria-label="Category">${tile('', 'All', `<span class="face allface">${icon('shapes')}</span>`, !F.cats.length)}${cats.map(c => { const i = store.category(c); return tile(c, i.name, face(i.icon, i.color), F.cats.includes(c)); }).join('')}</div>
 ${top ? `<div class="amtrange" role="group" aria-label="Amount"><div class="rail"><i></i></div><input type="range" name="xmin" min="0" max="100" value="${F.min ? placeOf(F.min) : 0}" aria-label="Lowest amount"><input type="range" name="xmax" min="0" max="100" value="${F.max ? placeOf(F.max) : 100}" aria-label="Highest amount"><div class="ends2"><output></output><output></output></div></div>` : ''}
 <div class="pills kinds" role="group" aria-label="Kind of expense">${TYPES.map(([k, n]) => pill('checkbox', 'xkind', k, n, F.kinds.includes(k))).join('')}</div>
-<div class="pills equal" role="group" aria-label="Spent on" ${room(store.groups, 15.5, 32)}>${store.groups.map(g => pill('checkbox', 'xgroup', g.name, esc(g.name), F.groups.includes(g.name), g.color)).join('')}</div>
+<div class="pills equal slide" role="group" aria-label="Spent on" ${room(store.groups, 15.5, 32)}>${store.groups.map(g => pill('checkbox', 'xgroup', g.name, esc(g.name), F.groups.includes(g.name), g.color)).join('')}</div>
 ${text('xtitle', F.title, 'maxlength="80" placeholder="Title contains…" aria-label="Title contains"')}${text('xnote', F.note, 'maxlength="80" placeholder="Notes contain…" aria-label="Notes contain"')}
 <div class="acts two2"><p class="err" role="alert"></p>${btn('Clear', 'clearx')}<button class="btn">Apply</button></div>`, f => {
     const lo = +(f.get('xmin') ?? 0), hi = +(f.get('xmax') ?? 100);
@@ -350,9 +355,9 @@ const views = {
     return [monthBar(), `<div class="homegrid"><section class="hero"><span class="mute">Left in ${date(mf, { month: 'long' })}${tip('left')}</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b>${M.amount ? '' : btn('Set amount', 'amount', `data-v="${esc(store.accounts[0].name)}"`, 'btn')}
 <div class="facts">${fact('Total amount', M.amount)}${isNow() ? fact('Spent today', store.spent(now, now)) + fact('This week', store.spent(wf, wt)) : ''}${fact(isNow() ? 'This month' : 'Spent', spent)}${isNow() ? '' : fact('Transactions', all.length)}</div></section>
 <section><div class="head"><div><h2>Accounts${tip('accounts')}</h2><p class="mute">Each month has its own amount.</p></div>${btn(icon('plus') + 'Account', 'account', '', 'chip')}</div>
-<div class="tiles">${M.list.map(a => `<div class="tile"><button type="button" class="open" data-go="account/${esc(encodeURIComponent(a.name))}">${named(a)}<b class="${a.left < 0 ? 'over' : ''}">${minus(a.left)}</b><small>left of ${fmt(a.amount)}</small></button>${btn(icon('edit'), 'amount', `data-v="${esc(a.name)}" aria-label="Edit the amount in ${esc(a.name)} for ${mName(month)}" title="Edit amount"`, 'pen')}</div>`).join('')}</div></section></div>
+<div class="tiles slide" data-keep="home-accounts">${M.list.map(a => `<div class="tile"><button type="button" class="open" data-go="account/${esc(encodeURIComponent(a.name))}">${named(a)}<b class="${a.left < 0 ? 'over' : ''}">${minus(a.left)}</b><small>left of ${fmt(a.amount)}</small></button>${btn(icon('edit'), 'amount', `data-v="${esc(a.name)}" aria-label="Edit the amount in ${esc(a.name)} for ${mName(month)}" title="Edit amount"`, 'pen')}</div>`).join('')}</div></section></div>
 <section><div class="head"><h2>Where it was spent${tip('groups')}</h2>${btn(icon('plus') + 'Group', 'group', '', 'chip')}</div>
-<div class="tiles">${store.groups.map(g => { const l = all.filter(r => r.group === g.name); return `<div class="tile" style="--c:${esc(g.color)}"><button type="button" class="open" data-go="group/${esc(encodeURIComponent(g.name))}"><span>${dot(g.color)}${esc(g.name)}</span><b>${fmt(total(l))}</b><small>${plural(l.length, 'transaction', 'transactions')}</small></button></div>`; }).join('')}</div></section>
+<div class="tiles slide" data-keep="home-groups">${store.groups.map(g => { const l = all.filter(r => r.group === g.name); return `<div class="tile" style="--c:${esc(g.color)}"><button type="button" class="open" data-go="group/${esc(encodeURIComponent(g.name))}"><span>${dot(g.color)}${esc(g.name)}</span><b>${fmt(total(l))}</b><small>${plural(l.length, 'transaction', 'transactions')}</small></button></div>`; }).join('')}</div></section>
 <div class="two"><section><div class="head"><h2>Recent expenses${tip('recent')}</h2>${rows.length ? btn('See all', 'seeall', '', 'chip') : ''}</div>${rows.length ? byDay(rows.slice(0, 8)) : empty(isNow() ? 'No expenses yet this month. Press + to add the first one.' : 'No expenses in this month.')}</section>
 <section><h2>Spending by category${tip('bycat')}</h2>${all.length ? byCategory(all, 'showcat') : empty('Your categories appear here once you add an expense.')}</section></div>`];
   },
@@ -408,11 +413,13 @@ ${set('Backup', 'A file with everything you have recorded. <a href="privacy.html
 function render() {
   const a = document.activeElement, id = a?.closest('#app') && a.id, pos = id && a.matches('input[type=text]') ? [a.selectionStart, a.selectionEnd] : null, [head, body] = views[page]();
   const row = strip && $('.mstrip'); if (row) { const i = getComputedStyle(row.querySelector('.mbar')); strip.x = row.scrollLeft; strip.l = parseFloat(i.left); strip.w = parseFloat(i.width); }
+  const kept = new Map([...document.querySelectorAll('#app [data-keep]')].map(s => [s.dataset.keep, s.scrollLeft]));
   $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Expense Diary</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
 <main><header>${head}<button type="button" id="status" data-do="status"></button></header>
 ${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
 <button type="button" class="fab" data-do="add" aria-label="Add expense">${icon('plus')}</button>`;
   paintStatus(); theme(); notices(); placeStrip();
+  fitRows($('#app')); document.querySelectorAll('#app [data-keep]').forEach(s => { s.scrollLeft = kept.get(s.dataset.keep) || 0; });
   const e = id && document.getElementById(id); if (e) { e.focus({ preventScroll: true }); if (pos) e.setSelectionRange(...pos); }
 }
 
@@ -422,7 +429,7 @@ let onSave, ed = null, after = null;
 function open(html, save, state = null, look = '') {
   const d = $('#dlg'); onSave = save; ed = state; d.className = state ? 'full' : look; // an expense fills the screen; smaller windows stay in the middle
   d.innerHTML = `<form autocomplete="off" novalidate>${html}</form>`;
-  if (!d.open) d.showModal(); d.querySelectorAll('textarea').forEach(grow); if (ed) paintSum(); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
+  if (!d.open) d.showModal(); d.querySelectorAll('textarea').forEach(grow); if (ed) paintSum(); fitRows(d); d.querySelectorAll('.slide :checked').forEach(x => reveal(x)); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
 }
 // A note starts as one line and gets taller as the text needs more lines. The box's borders are added to the text's height.
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + 'px';
@@ -486,7 +493,7 @@ function calcIn(p) {
     paint();
   };
   const names = { '⌫': 'Delete', '÷': 'Divide', '×': 'Times', '−': 'Minus', '+': 'Plus' };
-  p.innerHTML = `<div class="padhead"><h2>Enter Amount</h2></div><div class="padsum"><span class="cx"></span><span class="big2">Rs <b aria-live="polite"></b></span></div><div class="grouprow" role="group" aria-label="Spent on">${store.groups.map(g => pill('radio', 'stepgroup', g.name, esc(g.name), g.name === ed.group, g.color)).join('')}${btn(icon('plus'), 'newin', 'data-v="group" aria-label="New group" title="New group"', 'newpill sq')}</div><div class="pad">${KEYS.map(k => `<button type="button" data-k="${k}" aria-label="${names[k] || k}">${k === '⌫' ? '<svg class="bksp" viewBox="0 0 28 22" aria-hidden="true"><path d="M9 1h16a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9L0 11z"/><path class="cross" d="M13 7l8 8M21 7l-8 8"/></svg>' : k}</button>`).join('')}</div><button type="button" class="btn padset" data-k="use">${!adds ? 'Set Amount' : ed.kind === 'repeat' ? 'Save' : 'Add Transaction'}</button>`;
+  p.innerHTML = `<div class="padhead"><h2>Enter Amount</h2></div><div class="padsum"><span class="cx"></span><span class="big2">Rs <b aria-live="polite"></b></span></div><div class="grouprow slide" role="group" aria-label="Spent on">${store.groups.map(g => pill('radio', 'stepgroup', g.name, esc(g.name), g.name === ed.group, g.color)).join('')}${btn(icon('plus'), 'newin', 'data-v="group" aria-label="New group" title="New group"', 'newpill sq')}</div><div class="pad">${KEYS.map(k => `<button type="button" data-k="${k}" aria-label="${names[k] || k}">${k === '⌫' ? '<svg class="bksp" viewBox="0 0 28 22" aria-hidden="true"><path d="M9 1h16a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9L0 11z"/><path class="cross" d="M13 7l8 8M21 7l-8 8"/></svg>' : k}</button>`).join('')}</div><button type="button" class="btn padset" data-k="use">${!adds ? 'Set Amount' : ed.kind === 'repeat' ? 'Save' : 'Add Transaction'}</button>`;
   // Holding the delete key empties the sum.
   let hold, held = false; const d = p.querySelector('[data-k="⌫"]'); d.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; press('C'); }, 480); }; d.onpointerup = d.onpointerleave = d.onpointercancel = () => clearTimeout(hold);
   p.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k === '⌫' && held) { held = false; return; } if (k) press(k); };
@@ -599,8 +606,8 @@ function entryDialog(v) {
 ${band(v)}
 ${rep ? repeatBlock(v) : dateBlock(v) + (v.id ? '' : `<div class="pills types" role="radiogroup" aria-label="Kind of expense">${tip('types')}${TYPES.map(([k, n]) => pill('radio', 'type', k, n, v.type === k, '', `id="ty-${k}"`)).join('')}</div>` + `<div id="repbox">${subBox(v)}</div>`)}
 <div class="titlebox">${field('What is it?', text('title', v.title, 'maxlength="80" placeholder="Milk, petrol" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list"'), 'big')}<div id="sugg" role="listbox" aria-label="Earlier items" hidden></div></div>
-<fieldset><legend>Spent on</legend><div class="pills even" ${room(store.groups, 15, 29)}>${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${btn(icon('plus'), 'newin', 'data-v="group" aria-label="New group" title="New group"', 'newpill sq')}</div></fieldset>
-<fieldset><legend>Paid from</legend><div class="pills even" ${room(store.accounts, 15, 66)}>${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${btn(icon('plus'), 'newin', 'data-v="account" aria-label="New account" title="New account"', 'newpill sq')}</div></fieldset>
+<fieldset><legend>Spent on</legend><div class="pills even slide" ${room(store.groups, 15, 29)}>${store.groups.map(g => pill('radio', 'group', g.name, esc(g.name), g.name === v.group, g.color)).join('')}${btn(icon('plus'), 'newin', 'data-v="group" aria-label="New group" title="New group"', 'newpill sq')}</div></fieldset>
+<fieldset><legend>Paid from</legend><div class="pills even slide" ${room(store.accounts, 15, 66)}>${store.accounts.map(a => pill('radio', 'account', a.name, named(a), a.name === v.account)).join('')}${btn(icon('plus'), 'newin', 'data-v="account" aria-label="New account" title="New account"', 'newpill sq')}</div></fieldset>
 ${field('Note (optional)', `<textarea name="note" rows="1" maxlength="300">${esc(v.note)}</textarea>`)}
 ${v.id ? `<div class="rowacts">${del(rep ? 'rmrepeat' : up ? 'rmupcoming' : 'delete', v.id)}${up ? btn(icon('check') + 'Mark as paid', 'paid', `data-id="${esc(v.id)}"`, 'btn alt') : ''}</div>` : ''}<div class="acts catacts"><p class="err" role="alert"></p>${footBtn(v)}</div>`, () => {
     const amount = parseAmount(v.amount);
@@ -779,7 +786,7 @@ const act = {
   usetitle: d => useTitle(sugg[d.v]), help: (d, b) => help(d.v, b),
   welcome: d => { change([store.settingOp('welcomed', '1')]); if (d.v) go('settings'); },
   when: d => { $('#calpop').hidePopover(); setDate(d.v); ($('#titlepop:popover-open input') || $('#dlg .daybtn')).focus(); },
-  cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', p => { p.innerHTML = calHtml(ed); }); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeIn), calc: () => { openSheet('calcpop', 'Enter Amount', calcIn).focus({ preventScroll: true }); },
+  cal: (d, b) => { ed.calMonth = ed.date.slice(0, 7); openBox(b, 'calpop', 'Choose a date', p => { p.innerHTML = calHtml(ed); }); }, time: (d, b) => openBox(b, 'timepop', 'Choose a time', timeIn), calc: () => { const p = openSheet('calcpop', 'Enter Amount', calcIn); p.focus({ preventScroll: true }); reveal(p.querySelector('.slide :checked')); },
   calm: d => { ed.calMonth = shiftMonth(ed.calMonth, +d.v); $('#calpop').innerHTML = calHtml(ed); $(`#calpop [data-do=calm][data-v="${d.v}"]`).focus(); },
   calday: d => { $('#calpop').hidePopover(); setDate(d.v); ($('#titlepop:popover-open input') || $('#dlg .daybtn')).focus(); },
   // Add an account, group or category from inside an expense, then come back with it chosen.
@@ -826,7 +833,7 @@ document.addEventListener('input', e => {
   if (t.dataset.f === 'q') { F.q = t.value; limit = 200; return render(); }
   if (t.name === 'xmin' || t.name === 'xmax') paintAmount(t);
   if (t.name === 'steptitle') return stepTitle(t.value);
-  if (t.name === 'stepgroup') { ed.group = t.value; const r = [...document.querySelectorAll('#dlg [name=group]')].find(x => x.value === t.value); if (r) r.checked = true; return; }
+  if (t.name === 'stepgroup') { ed.group = t.value; const r = [...document.querySelectorAll('#dlg [name=group]')].find(x => x.value === t.value); if (r) { r.checked = true; reveal(r); } reveal(t, true); return; }
   if (t.matches('textarea')) grow(t);
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'title') { const l = store.suggest(t.value); showSugg(l); const hit = l.find(x => same(x.title, t.value)); if (hit && !ed.picked && !ed.id) setCategory(hit.category); }
@@ -837,8 +844,9 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
+  if (t.closest('#dlg .slide')) reveal(t, true);
   if (d.all) { F[d.all] = []; limit = 200; return render(); }
-  if (d.tick) { F[d.tick] = t.checked ? [...F[d.tick], t.value] : F[d.tick].filter(x => x !== t.value); limit = 200; return render(); }
+  if (d.tick) { F[d.tick] = t.checked ? [...F[d.tick], t.value] : F[d.tick].filter(x => x !== t.value); limit = 200; render(); return reveal(document.getElementById(t.id), true); }
   // “All” stands for no category in particular, so it and the others switch each other off.
   if (t.name === 'xcat') { const l = [...document.querySelectorAll('#dlg [name=xcat]')]; if (!t.value) l.forEach(x => { x.checked = !x.value; }); else l[0].checked = !l.slice(1).some(x => x.checked); }
   if (t.name === 'span') { detail.span = t.value; detail.cat = ''; render(); }
@@ -848,7 +856,7 @@ document.addEventListener('change', e => {
   if (t.name === 'notify') change([store.settingOp(t.value, t.checked ? '' : 'off')]);
 });
 addEventListener('storage', e => { if (e.key === P + store.email) { store.load(); if (!typing()) render(); } });
-addEventListener('resize', () => { if (strip && !drag?.on && !grab) { strip.touched = false; placeStrip(); } });
+addEventListener('resize', () => { fitRows(); if (strip && !drag?.on && !grab) { strip.touched = false; placeStrip(); } });
 const vv = window.visualViewport;
 if (vv) { const lift = () => document.documentElement.style.setProperty('--kb', (vv.scale > 1.01 ? 0 : Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))) + 'px'); vv.addEventListener('resize', lift); vv.addEventListener('scroll', lift); }
 addEventListener('online', runSync); addEventListener('offline', paintStatus);
