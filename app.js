@@ -23,7 +23,8 @@ function route() {
   const [p, v] = location.hash.slice(1).split('/');
   if ((p === 'group' || p === 'account') && v) { page = 'detail'; detail = { k: p, v: decodeURIComponent(v), span: detail?.span || 'Month', cat: '' }; } else { page = PAGES[p] ? p : 'home'; detail = null; }
 }
-const blankF = () => ({ q: '', category: '', accounts: [], groups: [] });
+const blankX = () => ({ cats: [], kinds: [], min: 0, max: 0, title: '', note: '' }); // what the filter box chooses
+const blankF = () => ({ q: '', ...blankX(), accounts: [], groups: [], range: null });
 let F = blankF();
 let status = '', statusErr = '', busy = false, again = false, timer, toastT;
 
@@ -107,7 +108,7 @@ function change(ops) {
 /* ---------- pieces ---------- */
 const PATHS = {
   home: 'M3 11l9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6', transactions: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6', summary: 'M4 21h16M6.5 17v-6M12 17V5M17.5 17v-9', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  plus: 'M12 5v14M5 12h14', grid: 'M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z', calc: 'M6 3h12v18H6zM9 6.500h6M9 11h.01M12 11h.01M15 11h.01M9 14.500h.01M12 14.500h.01M15 14.500h.01M9 18h.01M12 18h.01M15 18h.01', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7.500V12l3 2', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
+  plus: 'M12 5v14M5 12h14', shapes: 'M12 3l4.500 7.500h-9zM4 14h6.500v6.500H4zM17 13.800a3.400 3.400 0 1 0 0 6.800 3.400 3.400 0 0 0 0-6.800', grid: 'M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z', calc: 'M6 3h12v18H6zM9 6.500h6M9 11h.01M12 11h.01M15 11h.01M9 14.500h.01M12 14.500h.01M15 14.500h.01M9 18h.01M12 18h.01M15 18h.01', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7.500V12l3 2', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4.5 4.5', check: 'M5 12.5l4.5 4.5L19 7.5', edit: 'M4 20l1-4.5L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500', back: 'M20 12H5M11 5.500L4.500 12l6.500 6.500', repeat: 'M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500', belloff: 'M6 16.500V11a6 6 0 0 1 9.500-4.900M18 10.500v6l1.500 2H9M10 21h4M3 3l18 18', bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4', alert: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17.500v.01', x: 'M6 6l12 12M18 6L6 18', filter: 'M3.500 5h17l-6.500 8v6l-4 2v-8z', cal: 'M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500v.01', file: 'M6 3h8l4 4v14H6zM13.500 3v4.500H18M12 10.500v6.500M9.200 14.300L12 17l2.800-2.700', sheet: 'M4 4h16v16H4zM4 9.500h16M4 15h16M10 4v16',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 // Three looks for the same icons, chosen in Settings and kept on this device.
@@ -131,11 +132,13 @@ const isNow = () => month === now.slice(0, 7);
 
 function entry(r) {
   const c = store.category(r.category), bits = [r.title && c.name, store.accounts.length > 1 && r.account, r.note].filter(Boolean).join(' · ');
-  return `<button type="button" class="row" data-do="edit" data-id="${esc(r.id)}">${face(c.icon, c.color)}<span class="main">${esc(r.title || c.name)}<small>${tag(r.group)}${esc(bits)}</small></span><span class="amt">${fmt(r.amount)}${r.time ? `<small>${esc(clock12(r.time))}</small>` : ''}</span></button>`;
+  return `<button type="button" class="row" data-do="${r.up ? 'upcoming' : 'edit'}" data-id="${esc(r.id)}">${face(c.icon, c.color)}<span class="main">${esc(r.title || c.name)}<small>${tag(r.group)}${r.up ? '<b class="uptag">Upcoming</b>' : ''}${esc(bits)}</small></span><span class="amt">${fmt(r.amount)}${r.time ? `<small>${esc(clock12(r.time))}</small>` : ''}</span></button>`;
 }
+// Totals leave out what is still to be paid, unless there is nothing else.
+const paid = l => l.some(r => !r.up) ? l.filter(r => !r.up) : l;
 function byDay(rows) {
   const days = new Map(); for (const r of rows) days.get(r.date)?.push(r) || days.set(r.date, [r]);
-  return [...days].map(([d, l]) => `<h3 class="day"><span>${dName(d)}</span><span>${fmt(total(l))}</span></h3>${l.map(entry).join('')}`).join('');
+  return [...days].map(([d, l]) => `<h3 class="day"><span>${dName(d)}</span><span>${fmt(total(paid(l)))}</span></h3>${l.map(entry).join('')}`).join('');
 }
 const listed = rows => byDay(rows.slice(0, limit)) + (rows.length > limit ? btn(`Show more (${fmt(rows.length - limit)} left)`, 'more') : '');
 // Spending by category, largest first. With `act` every line can be pressed.
@@ -146,32 +149,166 @@ function byCategory(rows, act, on) {
 const ticks = (k, label, list, color) => `<fieldset><legend>${label}</legend><div class="pills">${pill('checkbox', k, '', 'All', !F[k].length, '', `id="t-${k}" data-all="${k}"`)}${list.map((x, i) => pill('checkbox', k, x.name, esc(x.name), F[k].includes(x.name), color(x), `id="t-${k}-${i}" data-tick="${k}"`)).join('')}</div></fieldset>`;
 const monthBar = (text = mName(month), step = 'month') => `<div class="month">${btn(icon('left'), step, 'data-v="-1" aria-label="Previous"', 'ib')}<h1>${text}</h1>${btn(icon('right'), step, 'data-v="1" aria-label="Next"', 'ib')}</div>${isNow() ? '' : btn('This month', 'today', '', 'chip')}`;
 
-// What the Transactions page lists: this month, or every month while something is typed in the search box.
-function shownRows() { const [from, to] = store.period('Monthly', month + '-01'); return store.search({ ...F, ...(!F.q.trim() && { from, to }) }); }
-// The categories to show, in a box of its own that opens from the filter icon. A choice applies at once.
-function filterHtml() {
-  const cats = [...new Set([...store.data.Categories.map(c => c.name), ...store.data.Entries.map(r => r.category)])].filter(Boolean), n = shownRows().length;
-  return `<div class="head"><h2>Category</h2><button type="button" class="ib" data-do="closefilters" aria-label="Close">${icon('x')}</button></div>
-<div class="pills small" role="radiogroup" aria-label="Category">${pill('radio', 'fcat', '', '<span class="named allcat">All categories</span>', !F.category, '', 'id="fc-all" data-f="category"')}${cats.map((c, i) => pill('radio', 'fcat', c, named(store.category(c)), c === F.category, '', `id="fc-${i}" data-f="category"`)).join('')}</div>
-<div class="fend">${btn(`Show ${plural(n, 'transaction', 'transactions')}`, 'closefilters', '', 'btn')}</div>`;
+// Months in a row that slides sideways, from the first month with expenses (at least a year back) to two months ahead.
+function monthStrip() {
+  const cur = now.slice(0, 7), first = store.data.Entries.reduce((m, r) => r.date.slice(0, 7) < m ? r.date.slice(0, 7) : m, shiftMonth(cur, -11)), end = shiftMonth(cur, 2), l = [];
+  for (let m = month < first ? month : first; m <= (month > end ? month : end); m = shiftMonth(m, 1)) l.push(m);
+  return `<div class="mstrip" role="group" aria-label="Month">${l.map(m => `<button type="button" id="m-${m}" data-do="pickmonth" data-v="${m}" ${m === month ? 'aria-current="true"' : ''}>${date(m + '-01', { month: 'long' })}${m.slice(0, 4) === cur.slice(0, 4) ? '' : `<small>${m.slice(0, 4)}</small>`}</button>`).join('')}<i class="mbar"></i></div>`;
 }
-const filterPop = () => { const p = $('#filterpop'); return p?.matches(':popover-open') ? p : null; };
-let filterShut = 0;
-function openFilters(b) {
-  if (Date.now() - filterShut < 350) return; // the press that just closed it
-  let p = $('#filterpop');
-  if (!p) {
-    p = document.createElement('div'); p.id = 'filterpop'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Filter by category'); document.body.append(p);
-    p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { filterShut = Date.now(); $('#f-btn')?.setAttribute('aria-expanded', 'false'); } });
+// The page is drawn again on every change, so the row starts where it was and then slides to the chosen month, line included.
+let strip = null, grab = null;
+const middle = (s, b) => b.offsetLeft + b.offsetWidth / 2 - s.clientWidth / 2, monthTabs = s => [...s.querySelectorAll('button')];
+const lineTo = (s, l, w) => { const i = s.querySelector('.mbar'); i.style.left = l + 'px'; i.style.width = w + 'px'; };
+// The line under a point between two months.
+function lineAt(s, x) {
+  const l = monthTabs(s), c = b => b.offsetLeft + b.offsetWidth / 2, i = Math.max(0, l.findLastIndex(b => c(b) <= x)), a = l[i], b = l[i + 1] || a, p = a === b ? 0 : Math.max(0, Math.min(1, (x - c(a)) / (c(b) - c(a))));
+  lineTo(s, a.offsetLeft + (b.offsetLeft - a.offsetLeft) * p, a.offsetWidth + (b.offsetWidth - a.offsetWidth) * p);
+}
+// Moves the row and its line together, in step with the list below. The timer finishes it even if the browser skips the frames.
+function slideTo(s, b) {
+  const mine = strip, x0 = s.scrollLeft, x1 = middle(s, b), bar = s.querySelector('.mbar'), l0 = parseFloat(bar.style.left), w0 = parseFloat(bar.style.width), t0 = performance.now();
+  const live = () => s.isConnected && strip === mine && !mine.touched && !drag?.on, put = p => { s.scrollLeft = x0 + (x1 - x0) * p; lineTo(s, l0 + (b.offsetLeft - l0) * p, w0 + (b.offsetWidth - w0) * p); };
+  let done = calm(); if (done) return put(1);
+  const step = t => { if (done || !live()) return; const p = Math.min(1, Math.max(0, (t - t0) / 380)); put(1 - (1 - p) ** 4); if (p < 1) requestAnimationFrame(step); else done = true; };
+  requestAnimationFrame(step); setTimeout(() => { if (!done && live()) { done = true; put(1); } }, 460);
+}
+function placeStrip() {
+  const s = $('.mstrip'); if (!s) { strip = null; return; }
+  const b = s.querySelector('[aria-current]'), was = strip, stay = was?.month === month;
+  strip = { month, touched: stay && was.touched };
+  if (was && (!stay || was.touched)) { s.scrollLeft = was.x; lineTo(s, was.l, was.w); if (!stay) slideTo(s, b); }
+  else { lineTo(s, b.offsetLeft, b.offsetWidth); s.scrollLeft = middle(s, b); }
+  s.onpointerdown = s.onwheel = () => { strip.touched = true; };
+  let finger = false, rest; // it settles once the finger is off and the row has come to rest
+  const soon = () => { clearTimeout(rest); rest = setTimeout(() => { if (!finger && !grab) settle(s); }, 140); };
+  s.ontouchstart = () => { finger = true; }; s.ontouchend = s.ontouchcancel = () => { finger = false; soon(); };
+  s.onscroll = () => { if (strip?.touched) { lineAt(s, s.scrollLeft + s.clientWidth / 2); soon(); } };
+}
+// The row was moved by hand: the month nearest to the middle is the one shown.
+function settle(s) {
+  if (!strip?.touched || !s.isConnected) return; strip.touched = false;
+  const x = s.scrollLeft + s.clientWidth / 2, off = b => Math.abs(b.offsetLeft + b.offsetWidth / 2 - x), b = monthTabs(s).reduce((a, b) => off(b) < off(a) ? b : a);
+  b.dataset.v === month ? slideTo(s, b) : toMonth(b.dataset.v);
+}
+// Shows another month. On the Transactions page the old list slides out while the new one slides in; dx is how far a finger has already moved it.
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function toMonth(m, dx = 0) {
+  if (m === month) return;
+  const dir = m > month ? 1 : -1, old = page === 'transactions' && !calm() && $('.txlist'), from = old && $('.txslide').getBoundingClientRect().top, ghost = old && old.cloneNode(true);
+  month = m; limit = 200; render();
+  const box = $('.txslide'); if (!box || !ghost) return;
+  if (box.getBoundingClientRect().top < 0) scrollBy(0, box.getBoundingClientRect().top - 10); // a list read far down starts again at its top
+  ghost.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); ghost.classList.replace('txlist', 'ghost'); ghost.inert = true; ghost.style.transform = ''; ghost.style.top = from - box.getBoundingClientRect().top + 'px'; box.append(ghost);
+  const w = box.offsetWidth + 14, how = { duration: 380, easing: 'cubic-bezier(.22, 1, .36, 1)' }, at = x => ({ transform: `translateX(${x}px)` });
+  box.querySelector('.txlist').animate([at(dir * w + dx), at(0)], how); ghost.animate([at(dx), at(-dir * w)], { ...how, fill: 'forwards' }).onfinish = () => ghost.remove(); setTimeout(() => ghost.remove(), 420);
+}
+// Moving a finger (or the mouse) sideways over the list pulls the next or the previous month in beside it; letting go stays with the nearer one.
+let drag = null, dragEnd = 0;
+const listOf = m => { const k = month; month = m; try { return txSection(); } finally { month = k; } };
+function shift(d, dx) {
+  const l = $('.txlist'), box = $('.txslide'), s = $('.mstrip'); if (!l || !s) return;
+  const w = box.offsetWidth + 14, b = s.querySelector('[aria-current]'), n = dx < 0 ? b.nextElementSibling : b.previousElementSibling, to = n?.dataset.v; dx = to ? Math.max(-w, Math.min(w, dx)) : dx / 4;
+  if (d.to !== to) {
+    d.side?.remove(); d.side = null; d.to = to;
+    if (to) { const t = document.createElement('template'); t.innerHTML = listOf(to); const g = d.side = t.content.firstElementChild; g.className = 'ghost'; g.inert = true; g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); d.top = Math.max(0, 10 - box.getBoundingClientRect().top); g.style.top = d.top + 'px'; box.append(g); d.tall = d.top + g.offsetHeight; }
   }
-  p.innerHTML = filterHtml(); p.showPopover(); b.setAttribute('aria-expanded', 'true');
-  // On a phone the style sheet keeps it at the bottom of the screen; on wider screens it hangs from the icon.
-  const r = b.getBoundingClientRect();
-  p.style.setProperty('--right', Math.max(10, document.documentElement.clientWidth - r.right) + 'px'); p.style.setProperty('--top', Math.max(10, Math.min(r.bottom + 8, innerHeight - p.offsetHeight - 10)) + 'px');
-  (p.querySelector('input:checked') || p.querySelector('input'))?.focus({ preventScroll: true });
+  d.dx = dx; const p = Math.abs(dx) / w; l.style.transform = `translateX(${dx}px)`;
+  if (d.side) d.side.style.transform = `translateX(${dx + (dx < 0 ? w : -w)}px)`;
+  box.style.height = to && d.tall > d.high ? d.high + (d.tall - d.high) * p + 'px' : '';
+  if (to) { const x = middle(s, b) + (middle(s, n) - middle(s, b)) * p; strip.touched = false; s.scrollLeft = x; lineAt(s, x + s.clientWidth / 2); }
 }
-// After a choice the page is drawn again, so the open box is too; the choice just made keeps the focus.
-function paintFilters() { const p = filterPop(); if (!p) return; const id = p.contains(document.activeElement) && document.activeElement.id; p.innerHTML = filterHtml(); if (id) document.getElementById(id)?.focus({ preventScroll: true }); }
+// A row of pictures is pulled sideways with the mouse too, or turned with its wheel.
+let pull = null;
+document.addEventListener('pointerdown', e => { const s = e.pointerType === 'mouse' && !e.button && e.target.closest('.tilerow'); pull = s ? { s, x: e.clientX, left: s.scrollLeft, on: false } : null; });
+document.addEventListener('pointermove', e => { if (!pull) return; const dx = e.clientX - pull.x; if (pull.on ||= Math.abs(dx) > 6) pull.s.scrollLeft = pull.left - dx; });
+document.addEventListener('pointerup', () => { if (pull?.on) dragEnd = Date.now(); pull = null; });
+document.addEventListener('wheel', e => { const s = e.target.closest?.('.tilerow'); if (s && !e.deltaX && s.scrollWidth > s.clientWidth) { e.preventDefault(); s.scrollLeft += e.deltaY; } }, { passive: false });
+document.addEventListener('pointerdown', e => {
+  drag = grab = null; if (page !== 'transactions' || !$('.mstrip') || !e.isPrimary || e.button) return;
+  const s = e.target.closest('.mstrip'); if (s) { if (e.pointerType === 'mouse') grab = { s, x: e.clientX, left: s.scrollLeft, on: false }; return; } // a finger slides the row by itself
+  if (e.target.closest('.txgrid, .tickbar') && !e.target.closest('input[type=text]')) drag = { x: e.clientX, y: e.clientY, at: Date.now(), on: false, dx: 0 };
+});
+document.addEventListener('pointermove', e => {
+  if (grab) { const dx = e.clientX - grab.x; if (!grab.on && Math.abs(dx) < 6) return; grab.on = true; strip.touched = true; grab.s.scrollLeft = grab.left - dx; lineAt(grab.s, grab.s.scrollLeft + grab.s.clientWidth / 2); return; }
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; } if (Math.abs(dx) < 10) return;
+    drag.on = true; drag.x += Math.sign(dx) * 10; document.querySelectorAll('.txslide > .ghost').forEach(x => x.remove()); $('.txlist').getAnimations().forEach(a => a.cancel()); drag.high = $('.txlist').offsetHeight;
+  }
+  shift(drag, e.clientX - drag.x);
+});
+function dropDrag(go) {
+  if (grab) { const g = grab; grab = null; if (g.on) { dragEnd = Date.now(); settle(g.s); } return; }
+  const d = drag; drag = null; if (!d?.on) return; dragEnd = Date.now();
+  const w = $('.txslide').offsetWidth + 14, fast = Date.now() - d.at < 300 && Math.abs(d.dx) > 30;
+  if (go && d.to && (fast || Math.abs(d.dx) > w / 2)) return toMonth(d.to, d.dx);
+  let done = false; const t0 = performance.now(), from = d.dx, end = () => { if (done) return; done = true; d.side?.remove(); if (drag?.on) return; const l = $('.txlist'), s = $('.mstrip'); if (l) { l.style.transform = ''; $('.txslide').style.height = ''; } if (s) { const b = s.querySelector('[aria-current]'); s.scrollLeft = middle(s, b); lineTo(s, b.offsetLeft, b.offsetWidth); } };
+  const back = t => { if (done) return; if (drag?.on || !d.side?.isConnected && d.to) return end(); const p = Math.min(1, (t - t0) / 260); if (p === 1 || calm()) return end(); shift(d, from * (d.to ? 1 : 4) * (1 - p) ** 3); requestAnimationFrame(back); };
+  requestAnimationFrame(back); setTimeout(end, 330);
+}
+document.addEventListener('pointerup', () => dropDrag(true)); document.addEventListener('pointercancel', () => dropDrag(false));
+document.addEventListener('click', e => { if (Date.now() - dragEnd < 80) { e.stopPropagation(); e.preventDefault(); } }, true); // a slide is not a press
+function txSection() {
+  const q = F.q.trim(), rows = shownRows(), x = filterChips(), on = q || x || F.range || F.accounts.length || F.groups.length;
+  return `<section class="txlist"><div class="head"><div class="hero"><span class="mute">${rows.length && rows.every(r => r.up) ? 'To pay' : 'Spent'}${tip('list')}</span><b>${rs(total(paid(rows)))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div></div>
+<div class="tools"><label class="find"><span class="sr">Search</span>${icon('search')}<input type="text" id="f-q" data-f="q" placeholder="Search" aria-label="Search all months" value="${esc(F.q)}"></label><button type="button" class="filterbtn" id="r-btn" data-do="range" aria-haspopup="dialog" aria-label="Date range${F.range ? ': ' + rangeName(F.range) : ''}" title="Date range">${icon('cal')}${F.range ? '<i></i>' : ''}</button><button type="button" class="filterbtn" id="f-btn" data-do="filters" aria-haspopup="dialog" aria-label="Filters" title="Filters">${icon('filter')}${x ? '<i></i>' : ''}</button><button type="button" class="filterbtn torepeats" data-do="torepeats" aria-label="Go to repeating expenses" title="Repeating monthly">${icon('repeat')}</button></div>
+${q || x || F.range ? `<div class="chips on">${F.range ? `<button type="button" class="chip active" data-do="unrange" aria-label="Remove the date range">${icon('cal')}${rangeName(F.range)}${icon('x')}</button>` : ''}${x}${btn('Clear all', 'clear', '', 'link')}</div>` : ''}${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section>`;
+}
+// What the Transactions page lists: this month, or every month while something is typed in the search box.
+function shownRows() { const [from, to] = store.period('Monthly', month + '-01'); return store.search({ ...F, ...(F.range ? !F.range.all && F.range : !F.q.trim() && { from, to }) }); }
+// The dates to list, chosen from the calendar button: a first and a last day, or all time. The box stays open until OK.
+let pickR = null;
+const dShort = d => date(d, { day: 'numeric', month: 'short', year: 'numeric' }), rangeName = r => r.all ? 'All time' : r.from === r.to ? dShort(r.from) : `${dShort(r.from)} – ${dShort(r.to)}`;
+function rangeHtml() {
+  const r = pickR, m = r.m, [from, to] = store.period('Monthly', m + '-01'), days = [], used = new Set(store.range(from, to).map(x => x.date));
+  for (let d = store.period('Weekly', from)[0]; d <= to || days.length % 7; d = shiftDay(d, 1)) days.push(d);
+  const box = (k, label) => `<button type="button" class="rfield" data-do="rfield" data-v="${k}" aria-pressed="${r.pick === k}"><small>${label}</small>${r[k] ? dShort(r[k]) : '<span class="mute">Choose</span>'}</button>`;
+  return `<div class="rfields">${box('from', 'Start date')}${icon('right')}${box('to', 'End date')}</div>
+<div class="calhead">${btn(icon('left'), 'rmonth', 'data-v="-1" aria-label="Previous month"', 'ib')}<b>${mName(m)}</b>${btn(icon('right'), 'rmonth', 'data-v="1" aria-label="Next month"', 'ib')}</div>
+<div class="calgrid rdays">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="rday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''} ${r.from && r.to && d > r.from && d < r.to ? 'between' : ''}" aria-pressed="${d === r.from || d === r.to}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div>`;
+}
+function rangeDialog() {
+  const r = F.range && !F.range.all ? F.range : null; pickR = { from: r?.from || '', to: r?.to || '', pick: 'from', m: (r?.from || month).slice(0, 7) };
+  open(`<h2>Select range</h2><div id="rangebox">${rangeHtml()}</div><div class="acts"><p class="err" role="alert"></p><span class="left">${btn(icon('cal') + 'All time', 'rall', '', 'btn alt')}</span>${btn('Cancel', 'close')}<button class="btn" id="rok" ${r ? '' : 'disabled'}>OK</button></div>`, () => {
+    if (!pickR.from || !pickR.to) return 'Choose the start and the end date.'; setRange({ from: pickR.from, to: pickR.to });
+  }, null, 'sheet');
+}
+const setRange = r => { F.range = r; limit = 200; render(); };
+function paintRange(focus) { $('#rangebox').innerHTML = rangeHtml(); $('#rok').disabled = !(pickR.from && pickR.to); $('#dlg .err').textContent = ''; $(`#rangebox ${focus}`)?.focus(); }
+// The filter box: categories as pictures, the amount between two ends, the kind, the groups, and words in the title or the note.
+// Nothing changes until Apply. The amount ends move finely for small sums and in bigger steps for large ones.
+const topAmount = () => Math.max(0, ...store.data.Entries.map(r => r.amount), ...store.data.Upcoming.map(r => r.amount));
+const amountAt = p => { const x = topAmount() * (p / 100) ** 2, s = x < 1000 ? 10 : x < 5000 ? 50 : x < 20000 ? 100 : 500; return p >= 100 ? topAmount() : Math.round(x / s) * s; };
+const placeOf = v => Math.round(Math.sqrt(v / topAmount()) * 100);
+function filterDialog() {
+  const cats = [...new Set([...store.data.Categories.map(c => c.name), ...store.data.Entries.map(r => r.category)])].filter(Boolean), top = topAmount();
+  const tile = (v, label, face, on) => `<label class="cattile"><input type="checkbox" name="xcat" value="${esc(v)}" ${on ? 'checked' : ''}>${face}<span>${esc(label)}</span></label>`;
+  open(`<div class="head"><h2>Filters</h2><button type="button" class="ib" data-do="close" aria-label="Close">${icon('x')}</button></div>
+<div class="tilerow" role="group" aria-label="Category">${tile('', 'All', `<span class="face allface">${icon('shapes')}</span>`, !F.cats.length)}${cats.map(c => { const i = store.category(c); return tile(c, i.name, face(i.icon, i.color), F.cats.includes(c)); }).join('')}</div>
+${top ? `<div class="amtrange" role="group" aria-label="Amount"><div class="rail"><i></i></div><input type="range" name="xmin" min="0" max="100" value="${F.min ? placeOf(F.min) : 0}" aria-label="Lowest amount"><input type="range" name="xmax" min="0" max="100" value="${F.max ? placeOf(F.max) : 100}" aria-label="Highest amount"><div class="ends2"><output></output><output></output></div></div>` : ''}
+<div class="pills" role="group" aria-label="Kind of expense">${TYPES.map(([k, n]) => pill('checkbox', 'xkind', k, n, F.kinds.includes(k))).join('')}</div>
+<div class="pills" role="group" aria-label="Spent on">${store.groups.map(g => pill('checkbox', 'xgroup', g.name, esc(g.name), F.groups.includes(g.name), g.color)).join('')}</div>
+${text('xtitle', F.title, 'maxlength="80" placeholder="Title contains…" aria-label="Title contains"')}${text('xnote', F.note, 'maxlength="80" placeholder="Notes contain…" aria-label="Notes contain"')}
+<div class="acts two2"><p class="err" role="alert"></p>${btn('Clear', 'clearx')}<button class="btn">Apply</button></div>`, f => {
+    const lo = +(f.get('xmin') ?? 0), hi = +(f.get('xmax') ?? 100);
+    Object.assign(F, { cats: f.getAll('xcat').filter(Boolean), kinds: f.getAll('xkind'), groups: f.getAll('xgroup'), min: lo ? amountAt(lo) : 0, max: hi < 100 ? amountAt(hi) : 0, title: f.get('xtitle').trim(), note: f.get('xnote').trim() }); limit = 200;
+    setTimeout(() => { render(); $('#f-btn')?.focus({ preventScroll: true }); });
+  }, null, 'sheet');
+  paintAmount(); $('#dlg .tilerow :checked').closest('label').scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+// The filled part of the line and the two sums under it. The ends cannot pass each other.
+function paintAmount(moved) {
+  const a = $('#dlg [name=xmin]'), b = $('#dlg [name=xmax]'); if (!a) return;
+  if (+a.value > +b.value) moved === b ? b.value = a.value : a.value = b.value;
+  const box = a.closest('.amtrange'), [x, y] = box.querySelectorAll('output'); box.style.setProperty('--a', a.value); box.style.setProperty('--b', b.value); a.style.zIndex = +a.value > 50 ? 3 : 1;
+  x.textContent = rs(amountAt(+a.value)); y.textContent = rs(amountAt(+b.value)); a.setAttribute('aria-valuetext', x.textContent); b.setAttribute('aria-valuetext', y.textContent);
+}
+// What is chosen, above the list. Pressing one takes it away.
+function filterChips() {
+  const chip = (k, v, label) => `<button type="button" class="chip active" data-do="unfilter" data-k="${k}" data-v="${esc(v)}" aria-label="Remove this filter">${label}${icon('x')}</button>`;
+  return [...F.cats.map(c => chip('cats', c, named(store.category(c)))), ...F.kinds.map(k => chip('kinds', k, TYPES.find(t => t[0] === k)[1])),
+    F.min || F.max ? chip('amount', '', F.min && F.max ? `${rs(F.min)} – ${fmt(F.max)}` : F.min ? `${rs(F.min)} or more` : `Up to ${rs(F.max)}`) : '', F.title && chip('title', '', `Title: ${esc(F.title)}`), F.note && chip('note', '', `Notes: ${esc(F.note)}`)].filter(Boolean).join('');
+}
 // One line on the Summary page: more or less than the month or year before.
 function versusLine() {
   const v = store.versus(by, month, now); if (!v) return '';
@@ -208,11 +345,9 @@ const views = {
 <section><h2>Spending by category${tip('bycat')}</h2>${all.length ? byCategory(all, 'showcat') : empty('Your categories appear here once you add an expense.')}</section></div>`];
   },
   transactions() {
-    const q = F.q.trim(), rows = shownRows(), on = q || F.category || F.accounts.length || F.groups.length;
-    return [q ? '<div class="month"><h1>All months</h1></div>' : monthBar(), `<section class="tickbar">${ticks('accounts', 'Account', store.accounts, () => '')}${ticks('groups', 'Spent on', store.groups, g => g.color)}</section>
-<div class="txgrid"><section class="txlist"><div class="head"><div class="hero"><span class="mute">Spent${tip('list')}</span><b>${rs(total(rows))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div></div>
-<div class="tools"><label class="find"><span class="sr">Search</span>${icon('search')}<input type="text" id="f-q" data-f="q" placeholder="Search all months" value="${esc(F.q)}"></label><button type="button" class="filterbtn" id="f-btn" data-do="filters" aria-haspopup="dialog" aria-expanded="${!!$('#filterpop')?.matches(':popover-open')}" aria-label="Filter by category${F.category ? ': ' + esc(F.category) : ''}" title="Filter by category">${icon('filter')}${F.category ? '<i></i>' : ''}</button><button type="button" class="filterbtn torepeats" data-do="torepeats" aria-label="Go to repeating expenses" title="Repeating monthly">${icon('repeat')}</button></div>
-${q || F.category ? `<div class="chips on">${F.category ? `<button type="button" class="chip active" data-do="unfilter" aria-label="Remove the category filter">${named(store.category(F.category))}${icon('x')}</button>` : ''}${btn('Clear all', 'clear', '', 'link')}</div>` : ''}${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section>
+    const q = F.q.trim();
+    return [q && !F.range ? '<div class="month"><h1>All months</h1></div>' : `<div class="month plain"><h1>Transactions</h1></div>${isNow() || F.range ? '' : btn('This month', 'today', '', 'chip')}`, `${q || F.range ? '' : monthStrip()}<section class="tickbar">${ticks('accounts', 'Account', store.accounts, () => '')}${ticks('groups', 'Spent on', store.groups, g => g.color)}</section>
+<div class="txgrid"><div class="txslide">${txSection()}</div>
 <div class="side">${upcomingList()}${repeatList()}</div></div>`];
   },
   // One group or one account.
@@ -260,19 +395,20 @@ ${set('Backup', 'A file with everything you have recorded. <a href="privacy.html
 };
 function render() {
   const a = document.activeElement, id = a?.closest('#app') && a.id, pos = id && a.matches('input[type=text]') ? [a.selectionStart, a.selectionEnd] : null, [head, body] = views[page]();
+  const row = strip && $('.mstrip'); if (row) { const i = getComputedStyle(row.querySelector('.mbar')); strip.x = row.scrollLeft; strip.l = parseFloat(i.left); strip.w = parseFloat(i.width); }
   $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Expense Diary</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
 <main><header>${head}<button type="button" id="status" data-do="status"></button></header>
 ${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
 <button type="button" class="fab" data-do="add" aria-label="Add expense">${icon('plus')}</button>`;
-  paintStatus(); theme(); notices(); paintFilters();
+  paintStatus(); theme(); notices(); placeStrip();
   const e = id && document.getElementById(id); if (e) { e.focus({ preventScroll: true }); if (pos) e.setSelectionRange(...pos); }
 }
 
 /* ---------- dialogs ---------- */
 // `ed` is the expense being written. `after` brings it back when a new account, group or category was added on the way.
 let onSave, ed = null, after = null;
-function open(html, save, state = null) {
-  const d = $('#dlg'); onSave = save; ed = state; d.className = state ? 'full' : ''; // an expense fills the screen; smaller windows stay in the middle
+function open(html, save, state = null, look = '') {
+  const d = $('#dlg'); onSave = save; ed = state; d.className = state ? 'full' : look; // an expense fills the screen; smaller windows stay in the middle
   d.innerHTML = `<form autocomplete="off" novalidate>${html}</form>`;
   if (!d.open) d.showModal(); d.querySelectorAll('textarea').forEach(grow); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
 }
@@ -370,7 +506,7 @@ function catBlock(v) {
 }
 function openCats(b) {
   let p = $('#catpop');
-  if (!p) { p = document.createElement('div'); p.id = 'catpop'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Select category'); p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') $('#dlg [data-box=catpop]')?.setAttribute('aria-expanded', 'false'); }); }
+  if (!p) { p = document.createElement('div'); p.id = 'catpop'; p.popover = 'auto'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Select category'); p.addEventListener('beforetoggle', e => { if (e.newState === 'closed') { dragEnd = Date.now(); $('#dlg [data-box=catpop]')?.setAttribute('aria-expanded', 'false'); } }); }
   $('#dlg').append(p);
   p.innerHTML = `<div class="head"><h2>Select category</h2><button type="button" class="ib" data-do="closecats" aria-label="Close">${icon('x')}</button></div>
 <div class="cattiles">${allCats(ed).map(c => `<button type="button" class="cattile" data-do="pickcat" data-v="${esc(c.name)}" aria-pressed="${c.name === ed.category}">${face(c.icon, c.color)}<span>${esc(c.name)}</span></button>`).join('')}<button type="button" class="cattile add" data-do="newin" data-v="category"><span class="face">${icon('plus')}</span><span>New</span></button></div>`;
@@ -476,7 +612,7 @@ function categoryDialog(c) {
   open(`<h2>${c ? 'Edit' : 'New'} category</h2>${nameField(v)}${swatches(v.color)}${iconPicker(v)}${acts('Save', c ? del('rmcategory', c.id) : '')}`, f => {
     const name = cleanName(f.get('name')); if (!name) return 'Enter a name.';
     if (store.data.Categories.some(x => x.id !== c?.id && same(x.name, name))) return 'There is already a category with this name.';
-    if (c && F.category === c.name) F.category = name;
+    if (c) F.cats = F.cats.map(x => x === c.name ? name : x);
     change(store.renameOps('Categories', { name, icon: f.get('icon') || 'tag', color: f.get('color'), id: c?.id || uid() }, c?.name));
     return closeDlg(name);
   });
@@ -573,10 +709,16 @@ const act = {
   delete: d => remove('Entries', d.id, 'Expense deleted'), rmcategory: d => remove('Categories', d.id, 'Category deleted. Its transactions are kept.'),
   rmaccount: d => removeNamed('Accounts', d.id, 'account'), rmgroup: d => removeNamed('Groups', d.id, 'group'),
   amount: d => amountDialog(d.v), account: d => accountDialog(d.v && store.accounts.find(a => a.name === d.v)), group: d => groupDialog(d.v && store.group(d.v)), category: d => categoryDialog(d.id && find('Categories', d.id)),
-  month: d => { month = shiftMonth(month, +d.v); limit = 200; render(); }, year: d => { month = shiftMonth(month, 12 * d.v); limit = 200; render(); }, today: () => { month = now.slice(0, 7); render(); },
+  month: d => { month = shiftMonth(month, +d.v); limit = 200; render(); }, year: d => { month = shiftMonth(month, 12 * d.v); limit = 200; render(); }, today: () => toMonth(now.slice(0, 7)),
+  pickmonth: d => toMonth(d.v),
   openmonth: d => { month = d.v; by = 'Month'; limit = 200; render(); scrollTo(0, 0); }, opengroup: d => { go('group/' + encodeURIComponent(d.v)); detail.span = by; render(); }, cat: d => { detail.cat = detail.cat === d.v ? '' : d.v; render(); },
-  seeall: () => { F = blankF(); go('transactions'); }, showcat: d => { F = { ...blankF(), category: d.v }; go('transactions'); }, clear: () => { F = blankF(); render(); }, filters: (d, b) => openFilters(b), torepeats: () => $('.repeats').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), closefilters: () => { $('#filterpop').hidePopover(); $('#f-btn')?.focus(); },
-  unfilter: () => { F.category = ''; limit = 200; render(); $('#f-btn')?.focus(); }, more: () => { limit += 200; render(); },
+  seeall: () => { F = blankF(); go('transactions'); }, showcat: d => { F = { ...blankF(), cats: [d.v] }; go('transactions'); }, clear: () => { F = blankF(); render(); }, filters: () => filterDialog(), clearx: () => { Object.assign(F, blankX(), { groups: [] }); limit = 200; closeDlg(); render(); $('#f-btn')?.focus({ preventScroll: true }); }, torepeats: () => $('.repeats').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
+  range: () => rangeDialog(), unrange: () => { setRange(null); $('#r-btn')?.focus(); }, rall: () => { closeDlg(); setRange({ all: true }); },
+  rfield: d => { pickR.pick = d.v; if (pickR[d.v]) pickR.m = pickR[d.v].slice(0, 7); paintRange(`[data-do=rfield][data-v=${d.v}]`); },
+  rmonth: d => { pickR.m = shiftMonth(pickR.m, +d.v); paintRange(`[data-do=rmonth][data-v="${d.v}"]`); },
+  // The first press is the start, the next one the end. An end before the start becomes the new start.
+  rday: d => { const r = pickR; if (r.pick === 'from' || d.v < r.from) { r.from = d.v; if (r.to < d.v) r.to = ''; } else r.to = d.v; r.pick = 'to'; paintRange(`[data-do=rday][data-v="${d.v}"]`); },
+  unfilter: d => { if (d.k === 'cats' || d.k === 'kinds') F[d.k] = F[d.k].filter(x => x !== d.v); else if (d.k === 'amount') F.min = F.max = 0; else F[d.k] = ''; limit = 200; render(); $('#f-btn')?.focus(); }, more: () => { limit += 200; render(); },
   back: () => { if (history.state?.inApp) history.back(); else go('home'); },
   close: () => closeDlg(), signin: () => signIn('choose'), signout: signOut,
   status: () => !signedIn() ? signIn('choose') : !ready() ? signIn('hint') : runSync(),
@@ -585,16 +727,22 @@ const act = {
   pdf: () => download(pdf(store.data, period()), 'pdf', 'application/pdf'), xlsx: () => download(xlsx(store.data, period()), 'xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
   pickfile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && restoreDialog(i.files[0]); i.click(); },
 };
-function show() { filterPop()?.hidePopover(); route(); limit = 200; render(); scrollTo(0, 0); }
+function show() { route(); limit = 200; render(); scrollTo(0, 0); }
 function go(p) { history.pushState({ inApp: true }, '', '#' + p); show(); }
 addEventListener('popstate', () => { after = null; if ($('#dlg').open) closeDlg(); show(); });
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-do],[data-go]'); if (b) b.dataset.go ? go(b.dataset.go) : act[b.dataset.do](b.dataset, b); });
 document.addEventListener('submit', e => { e.preventDefault(); const r = onSave?.(new FormData(e.target)); if (typeof r === 'string') $('#dlg .err').textContent = r; else if (!r) closeDlg(); });
+// A press outside a sheet slides it down again. It has to begin outside too, so a slider let go out there does not close it.
+let outside = false;
+const offSheet = e => { const d = $('#dlg'), r = d.getBoundingClientRect(); return e.target === d && d.classList.contains('sheet') && (e.clientY < r.top || e.clientX < r.left || e.clientX > r.right); };
+$('#dlg').addEventListener('pointerdown', e => { outside = offSheet(e); });
+$('#dlg').addEventListener('click', e => { if (outside && offSheet(e)) closeDlg(); });
 $('#dlg').addEventListener('cancel', e => { if (after) { e.preventDefault(); closeDlg(); } });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f === 'q') { F.q = t.value; limit = 200; return render(); }
+  if (t.name === 'xmin' || t.name === 'xmax') paintAmount(t);
   if (t.matches('textarea')) grow(t);
   if (t.closest('#dlg')) { const x = $('#dlg .err'); if (x) x.textContent = ''; if (ed && t.name in ed && !['repeat', 'remind', 'day'].includes(t.name)) ed[t.name] = t.value;
     if (ed && t.name === 'category') ed.picked = true;
@@ -608,7 +756,8 @@ document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if (d.all) { F[d.all] = []; limit = 200; return render(); }
   if (d.tick) { F[d.tick] = t.checked ? [...F[d.tick], t.value] : F[d.tick].filter(x => x !== t.value); limit = 200; return render(); }
-  if (d.f && d.f !== 'q') { F[d.f] = t.value; limit = 200; render(); }
+  // “All” stands for no category in particular, so it and the others switch each other off.
+  if (t.name === 'xcat') { const l = [...document.querySelectorAll('#dlg [name=xcat]')]; if (!t.value) l.forEach(x => { x.checked = !x.value; }); else l[0].checked = !l.slice(1).some(x => x.checked); }
   if (t.name === 'span') { detail.span = t.value; detail.cat = ''; render(); }
   if (t.name === 'by') { by = t.value; limit = 200; render(); }
   if (t.name === 'icons') change([store.settingOp('look', t.value === 'color' ? '' : t.value)]);
@@ -616,6 +765,7 @@ document.addEventListener('change', e => {
   if (t.name === 'notify') change([store.settingOp(t.value, t.checked ? '' : 'off')]);
 });
 addEventListener('storage', e => { if (e.key === P + store.email) { store.load(); if (!typing()) render(); } });
+addEventListener('resize', () => { if (strip && !drag?.on && !grab) { strip.touched = false; placeStrip(); } });
 addEventListener('online', runSync); addEventListener('offline', paintStatus);
 
 // Google's pass lasts an hour. Renew it without a tap when the app is opened; try once, then show "Tap to reconnect".

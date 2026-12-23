@@ -204,9 +204,11 @@ export class Store {
     return ops;
   }
   // No account picked means every account; the same for groups.
-  search({ q = '', category = '', accounts = [], groups = [], from = '', to = '9999' }) {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return newest(this.data.Entries.filter(r => r.date >= from && r.date <= to && (!category || r.category === category) && (!accounts.length || accounts.includes(r.account)) && (!groups.length || groups.includes(r.group))
+  search({ q = '', category = '', cats = [], accounts = [], groups = [], from = '', to = '9999', min = 0, max = 0, title = '', note = '', kinds = [] }) {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean), has = (s, x) => s.toLowerCase().includes(x.trim().toLowerCase());
+    // Upcoming ones come along only when asked for, marked with `up`: they are not spending yet.
+    const all = [...(!kinds.length || kinds.includes('default') || kinds.includes('subscription') ? this.data.Entries.filter(r => !kinds.length || kinds.includes(r.id.startsWith('rep-') ? 'subscription' : 'default')) : []), ...(kinds.includes('upcoming') ? this.data.Upcoming.map(r => ({ ...r, up: true })) : [])];
+    return newest(all.filter(r => r.date >= from && r.date <= to && (!category || r.category === category) && (!cats.length || cats.includes(r.category)) && r.amount >= min && (!max || r.amount <= max) && has(r.title, title) && has(r.note, note) && (!accounts.length || accounts.includes(r.account)) && (!groups.length || groups.includes(r.group))
       && words.every(w => `${r.title} ${r.category} ${r.group} ${r.note} ${r.account} ${r.amount}`.toLowerCase().includes(w.replace(/,/g, '')))));
   }
 }

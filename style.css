@@ -91,7 +91,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } legend { font-size: 14px; colo
 .newpill { display: inline-flex; align-items: center; gap: 5px; min-height: 42px; padding: 7px 13px; border: 1.5px dashed var(--mute); border-radius: 10px; color: var(--brand); font-size: 15px; font-weight: 600; } .newpill svg { width: 15px; height: 15px; } .newpill:hover { background: var(--soft); }
 .seg { display: flex; background: var(--bg); border-radius: 11px; padding: 4px; } .seg label { position: relative; flex: 1; text-align: center; } .seg input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; } .seg span { display: block; padding: 7px 12px; border-radius: 8px; font-size: 15px; color: var(--ink); white-space: nowrap; } .seg :checked + span { background: var(--brand); color: var(--on); font-weight: 600; }
 .period { display: grid; gap: 8px; margin-bottom: 12px; } .period .chips { justify-content: flex-start; align-items: center; } .period .chips .info { margin: 0; } .period .seg { background: var(--card); }
-.tickbar { display: grid; gap: 14px; } .allcat { padding-left: 5px !important; }
+.tickbar { display: grid; gap: 14px; }
 @media (min-width: 760px) { .tickbar { grid-template-columns: auto minmax(0, 1fr); gap: 14px 44px; } }
 /* Transactions: the list first, the repeats below it; side by side on a PC. */
 .txgrid { display: grid; gap: 14px; align-items: start; grid-template-columns: minmax(0, 1fr); margin-bottom: 14px; } .txgrid > section, .side > section { margin: 0; }
@@ -100,9 +100,15 @@ fieldset { border: 0; padding: 0; min-width: 0; } legend { font-size: 14px; colo
 .filterbtn { position: relative; width: 48px; height: 46px; display: grid; place-items: center; flex: none; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--brand); } .filterbtn:hover, .filterbtn[aria-expanded=true] { background: var(--soft); border-color: var(--brand); }
 .filterbtn i { position: absolute; top: -4px; right: -4px; width: 13px; height: 13px; border-radius: 50%; background: var(--brand); border: 2px solid var(--card); }
 .chips.on { align-items: center; margin-bottom: 12px; } .chip.active { background: var(--soft); } .chip.active svg { width: 13px; height: 13px; color: var(--mute); } .link { color: var(--brand); font-weight: 600; font-size: 14px; padding: 8px 6px; }
-#filterpop { position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: 88dvh; overflow: auto; border: 1px solid var(--line); border-radius: 20px 20px 0 0; background: var(--card); color: var(--ink); padding: 16px 18px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 10px 34px #0006; } #filterpop:popover-open { display: grid; gap: 16px; } #filterpop::backdrop { background: #0007; } #filterpop .head { margin: 0; }
-.fend { display: flex; gap: 8px; } .fend .btn:last-child { flex: 1; }
-@media (min-width: 640px) { #filterpop { inset: var(--top) var(--right) auto auto; width: 430px; max-height: calc(100dvh - 20px); border-radius: 16px; } #filterpop::backdrop { background: none; } }
+/* sheets (filters, date range) stand on the bottom edge at every width */
+dialog.sheet { width: min(600px, 100%); max-width: none; margin: auto auto 0; border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -10px 40px #0007; } dialog.sheet .head { margin: 0; } dialog.sheet .pills { gap: 8px; }
+.tilerow { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: -16px; padding: 4px 16px; user-select: none; } .tilerow::-webkit-scrollbar { display: none; } .tilerow .cattile { position: relative; flex: 0 0 78px; align-content: start; font-size: 14px; }
+.tilerow input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .tilerow :checked + .face { box-shadow: 0 0 0 2px var(--card), 0 0 0 4.5px var(--brand); } .tilerow :checked ~ span:last-child { color: var(--brand); font-weight: 700; } .tilerow :focus-visible ~ span:last-child { outline: 2px solid var(--brand); outline-offset: 2px; } .face.allface { background: var(--soft); color: var(--brand); }
+.amtrange { --a: 0; --b: 100; position: relative; padding-top: 28px; } .amtrange input { position: absolute; top: 0; left: 0; width: 100%; height: 28px; margin: 0; background: none; appearance: none; pointer-events: none; z-index: 2; }
+.amtrange input::-webkit-slider-thumb { appearance: none; pointer-events: auto; width: 26px; height: 26px; border-radius: 50%; background: var(--brand); border: 3px solid var(--card); box-shadow: 0 1px 5px #0006; cursor: grab; } .amtrange input::-moz-range-thumb { pointer-events: auto; width: 20px; height: 20px; border-radius: 50%; background: var(--brand); border: 3px solid var(--card); cursor: grab; }
+.amtrange input:focus-visible { outline: none; } .amtrange input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); } .rail { position: absolute; top: 11px; left: 13px; right: 13px; height: 6px; border-radius: 3px; background: var(--line); } .rail i { position: absolute; inset: 0 calc(100% - var(--b) * 1%) 0 calc(var(--a) * 1%); border-radius: 3px; background: var(--brand); }
+.ends2 { display: flex; justify-content: space-between; margin-top: 4px; } .ends2 output { padding: 4px 10px; border-radius: 8px; background: var(--soft); font-size: 14px; font-weight: 600; }
+.acts.two2 { display: grid; grid-template-columns: 1fr 1fr; } .two2 .err { grid-column: 1 / -1; } .two2 .btn { justify-content: center; text-align: center; min-height: 48px; } .uptag { padding: 0 7px; border-radius: 6px; font-size: 13px; font-weight: 500; border: 1px solid var(--brand); color: var(--brand); }
 .find { position: relative; } .find svg { position: absolute; left: 13px; top: 18px; } .find input { padding-left: 42px; }
 
 /* report */
@@ -114,11 +120,17 @@ tbody button { min-height: 32px; color: var(--brand); font-weight: 600; text-dec
 
 /* windows */
 dialog { margin: auto; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); padding: 20px 20px 0; width: min(460px, calc(100vw - 20px)); max-height: 94dvh; overflow: auto; overscroll-behavior: contain; } dialog.wide { width: min(660px, calc(100vw - 20px)); }
-dialog::backdrop { background: #0008; }
+/* Every window comes and goes smoothly: a sheet from the bottom edge, the others with a short rise. */
+dialog { --from: translateY(32px) scale(.98); --clear: 0; opacity: var(--clear); transform: var(--from); transition: opacity .26s ease, transform .4s cubic-bezier(.22, 1, .36, 1), overlay .4s allow-discrete, display .4s allow-discrete; }
+dialog[open] { opacity: 1; transform: none; } @starting-style { dialog[open] { opacity: var(--clear); transform: var(--from); } } dialog:not([open]) { pointer-events: none; }
+dialog::backdrop { background: #0000; transition: background .35s, overlay .4s allow-discrete, display .4s allow-discrete; } dialog[open]::backdrop { background: #0008; } @starting-style { dialog[open]::backdrop { background: #0000; } }
+dialog.sheet { --from: translateY(100%); --clear: 1; }
+.calpick { opacity: 0; transform: translateY(10px) scale(.96); transition: opacity .18s ease, transform .28s cubic-bezier(.22, 1, .36, 1), overlay .28s allow-discrete, display .28s allow-discrete; } .calpick:popover-open { opacity: 1; transform: none; } @starting-style { .calpick:popover-open { opacity: 0; transform: translateY(10px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { dialog, dialog::backdrop, .calpick { transition: none; } }
 /* the expense window takes the whole screen, its form in a readable column */
-dialog.full { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; padding: env(safe-area-inset-top) 16px 0; animation: fullin .3s cubic-bezier(.2, .9, .25, 1); } @keyframes fullin { from { opacity: 0; transform: translateY(28px); } }
+dialog.full { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; padding: env(safe-area-inset-top) 16px 0; }
 dialog.full form { max-width: 720px; margin: 0 auto; } .fullhead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 10px 0 6px; background: var(--card); } .fullhead h2 { font-size: 21px; } .fullhead .ib { flex: none; }
-@media (min-width: 640px) { dialog.full { padding-inline: 28px; } } @media (prefers-reduced-motion: reduce) { dialog.full { animation: none; } } dialog h2 { font-size: 19px; } dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; }
+@media (min-width: 640px) { dialog.full { padding-inline: 28px; } } dialog h2 { font-size: 19px; } dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; }
 .pair { display: grid; gap: 15px; } .pair.top { grid-template-columns: 2fr 3fr; gap: 10px; } .pair.top { position: relative; }
 #sugg { position: absolute; z-index: 2; top: calc(100% + 4px); left: 0; right: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; box-shadow: 0 10px 30px #0006; } #sugg[hidden] { display: none; }
 #sugg button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 8px; border-radius: 10px; color: var(--ink); font-size: 16px; } #sugg button:hover, #sugg [aria-selected=true] { background: var(--soft); }
@@ -141,6 +153,15 @@ dialog.full form { max-width: 720px; margin: 0 auto; } .fullhead { position: sti
 .cattile.add .face { background: none; border: 1.5px dashed var(--mute); color: var(--brand); }
 @media (min-width: 640px) { #catpop { inset: 0; margin: auto; width: min(560px, calc(100vw - 40px)); height: fit-content; max-height: 80dvh; border-radius: 20px; opacity: 0; transform: translateY(60px); transition: transform .42s cubic-bezier(.22, 1, .36, 1), opacity .3s, overlay .42s allow-discrete, display .42s allow-discrete; } #catpop:popover-open { opacity: 1; } @starting-style { #catpop:popover-open { opacity: 0; transform: translateY(60px); } } }
 @media (prefers-reduced-motion: reduce) { #catpop, #catpop::backdrop { transition: none; } }
+.txslide > .txlist, .txslide > .ghost { will-change: transform; } .txslide { position: relative; overflow: clip; border-radius: 16px; min-width: 0; } .txslide > section { margin: 0; } .txslide > .ghost { position: absolute; left: 0; right: 0; } .txgrid, .tickbar { touch-action: pan-y; } .txslide { user-select: none; }
+/* date range */
+.rfields { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; } .rfields > svg { width: 18px; height: 18px; color: var(--mute); flex: none; } .rfield { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); text-align: left; font-size: 15.5px; font-weight: 600; white-space: nowrap; } .rfield small { display: block; font-weight: 400; color: var(--mute); } .rfield .mute { font-weight: 400; } .rfield[aria-pressed=true] { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
+.rdays { row-gap: 4px; column-gap: 0; } .rdays button { justify-self: center; width: min(100%, 44px); } .rdays .between { background: var(--soft); color: var(--ink); width: 100%; aspect-ratio: auto; border-radius: 8px; } #rok:disabled { opacity: .45; cursor: default; }
+/* the months above the transactions */
+.mstrip { position: relative; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -14px 14px; padding-inline: calc(50% - 38px); border-bottom: 2px solid var(--line); user-select: none; } .mstrip::-webkit-scrollbar { display: none; }
+.mstrip button { flex: none; min-width: 104px; min-height: 52px; padding: 6px 14px; display: grid; place-content: center; justify-items: center; font-size: 16px; line-height: 1.2; color: var(--mute); transition: color .25s; } .mstrip button small { font-size: 12px; } .mstrip button:hover { color: var(--ink); } .mstrip [aria-current] { color: var(--ink); font-weight: 700; }
+.mstrip :focus-visible { outline-offset: -3px; } .mbar { position: absolute; bottom: 0; height: 4px; border-radius: 4px 4px 0 0; background: var(--brand); }
+@media (min-width: 640px) { .mstrip { margin-inline: 0; padding-inline: calc(50% - 52px); } }
 /* kinds of expense, and the Upcoming list */
 /* Spent on: buttons of the same width in a row, like the three kinds above */
 .pills.even { gap: 6px; } .even .pill { flex: 1 1 86px; min-width: 0; } .even .pill > span { justify-content: center; padding-inline: 8px; font-size: 14.5px; white-space: nowrap; overflow: hidden; } .even .pill > span > svg { flex: none; } .even .named { min-width: 0; } .even .named > :last-child, .even .pill > span { text-overflow: ellipsis; } .even .sq { flex: none; width: 46px; justify-content: center; padding: 0; } .even .sq svg { width: 18px; height: 18px; }
