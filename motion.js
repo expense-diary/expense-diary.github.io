@@ -51,19 +51,21 @@ export function before(view) {
 }
 // `view` is { page, key, month }: which page, which account or group, which month.
 let lastView = null;
+const counted = new Set(); let counting = 0; // sums count once for each page after the app is opened, never again
+function countOnce(main, v) { const k = v.page + '/' + v.key; if (!counted.has(k)) { counted.add(k); counting = performance.now() + 720; count(main, null); } }
 export function after(b) {
   const v = b.view, old = lastView, main = $('#app main'); lastView = v; if (still() || !main) return;
-  if (b.first) { enter(main); count(main, null); $('.fab')?.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 180, easing: 'cubic-bezier(.34, 1.4, .64, 1)', fill: 'backwards' }); return; }
+  if (b.first) { enter(main); countOnce(main, v); $('.fab')?.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 180, easing: 'cubic-bezier(.34, 1.4, .64, 1)', fill: 'backwards' }); return; }
   const moved = v.page !== old?.page || v.key !== old?.key;
   if (moved) {
     const n = $('nav [aria-current] .ni'), r = n?.getBoundingClientRect();
     if (r && b.nav && r.width) n.animate([{ transform: `translate(${b.nav.left - r.left}px, ${b.nav.top - r.top}px)` }, { transform: 'none' }], { duration: 420, easing: EASE, pseudoElement: '::before' });
     if (v.page === 'detail' && old?.page !== 'detail' && onScreen(pressed?.rect)) into(main, b); else if (old?.page === 'detail' && v.page !== 'detail') back(main, b, old); else enter(main);
-    return count(main, null);
+    return countOnce(main, v);
   }
   if (v.page === 'transactions' && v.month !== old.month) return; // this list slides by itself
-  thumbs(b, main); if (v.span !== old.span) return content(main, b), count(main, b.nums);
-  tint(b, main); count(main, b.nums); rows(b, main);
+  thumbs(b, main); if (v.span !== old.span) return content(main, b);
+  tint(b, main); if (performance.now() < counting) count(main, b.nums); rows(b, main); // redrawn while still counting: go on from there
 }
 // The parts of a page rise one after another.
 function enter(main) {
@@ -97,7 +99,7 @@ function thumbs(b, main) {
 }
 // A button that was just chosen or let go changes colour gently.
 function tint(b, main) { for (const i of all('.pill > input[id]', main)) if (b.pills.has(i.id) && b.pills.get(i.id) !== i.checked) i.nextElementSibling.animate([{ opacity: .45 }, { opacity: 1 }], { duration: 260, easing: 'ease' }); }
-// Sums run from what they were (from zero on a new page) to what they are.
+// Sums run up to what they are.
 let run = 0;
 function count(main, was) {
   const list = all(NUMS, main).map((el, i) => ({ el, to: read(el), a: was ? was.get(numKey(el, i)) : 0, text: el.textContent })).filter(x => x.to && x.a !== undefined && x.a !== x.to.v);
