@@ -65,7 +65,7 @@ export function after(b) {
   }
   if (v.page === 'transactions' && v.month !== old.month) return; // this list slides by itself
   thumbs(b, main); if (v.span !== old.span) return content(main, b);
-  tint(b, main); if (performance.now() < counting) count(main, b.nums); rows(b, main); // redrawn while still counting: go on from there
+  tint(b, main); if (v.page === 'transactions' || performance.now() < counting) count(main, b.nums); rows(b, main); // a filter on the list counts from the old sum to the new one; elsewhere only a count that is still running goes on
 }
 // The parts of a page rise one after another.
 function enter(main) {

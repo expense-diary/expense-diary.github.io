@@ -3,7 +3,7 @@ import { ICONS } from './icons.js';
 import { ART } from './art.js';
 import { clockIn } from './clock.js';
 import * as motion from './motion.js';
-import { pdf, xlsx, clock12 } from './report.js';
+import { pdf, xlsx, clock12, daysName } from './report.js';
 import { HELP } from './help.js';
 import { Store, Google, sync, queueAll, readBackup, restore, parseAmount, today, isoDate, shiftDay, shiftMonth, daysBetween, newest, total, same, uid, COLORS, P } from './store.js';
 
@@ -18,7 +18,7 @@ const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 const PAGES = { home: 'Home', transactions: 'Transactions', summary: 'Summary', settings: 'Settings' };
 
 let store = new Store(LS.getItem('daily:active'));
-let now = today(), month = now.slice(0, 7), limit = 200, by = 'Month';
+let now = today(), month = now.slice(0, 7), limit = 200, by = 'Month', own = null; // own: the first and last day of a report with dates of one's own
 // The address decides the page, so the phone's back button works: #home, #group/Home, #account/Main
 let page, detail;
 function route() {
@@ -288,19 +288,20 @@ const dShort = d => date(d, { day: 'numeric', month: 'short', year: 'numeric' })
 function rangeHtml() {
   const r = pickR, m = r.m, [from, to] = store.period('Monthly', m + '-01'), days = [], used = new Set(store.range(from, to).map(x => x.date));
   for (let d = store.period('Weekly', from)[0]; d <= to || days.length % 7; d = shiftDay(d, 1)) days.push(d);
-  const box = (k, label) => `<button type="button" class="rfield" data-do="rfield" data-v="${k}" aria-pressed="${r.pick === k}"><small>${label}</small>${r[k] ? dShort(r[k]) : '<span class="mute">Choose</span>'}</button>`;
+  const box = (k, label) => `<button type="button" class="rfield" data-do="rfield" data-v="${k}" aria-pressed="${r.pick === k}"><small>${label}</small>${r[k] ? dShort(r[k]) : `<span class="mute">${k === 'to' && r.from ? 'Same day' : 'Choose'}</span>`}</button>`;
   return `<div class="rfields">${box('from', 'Start date')}${icon('right')}${box('to', 'End date')}</div>
 <div class="calhead">${btn(icon('left'), 'rmonth', 'data-v="-1" aria-label="Previous month"', 'ib')}<b>${mName(m)}</b>${btn(icon('right'), 'rmonth', 'data-v="1" aria-label="Next month"', 'ib')}</div>
 <div class="calgrid rdays">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="rday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''} ${r.from && r.to && d > r.from && d < r.to ? 'between' : ''}" aria-pressed="${d === r.from || d === r.to}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div>`;
 }
-function rangeDialog() {
-  const r = F.range && !F.range.all ? F.range : null; pickR = { from: r?.from || '', to: r?.to || '', pick: 'from', m: (r?.from || month).slice(0, 7) };
-  open(`<h2>Select range</h2><div id="rangebox">${rangeHtml()}</div><div class="acts"><p class="err" role="alert"></p><span class="left">${btn(icon('cal') + 'All time', 'rall', '', 'btn alt')}</span>${btn('Cancel', 'close')}<button class="btn" id="rok" ${r ? '' : 'disabled'}>OK</button></div>`, () => {
-    if (!pickR.from || !pickR.to) return 'Choose the start and the end date.'; setRange({ from: pickR.from, to: pickR.to });
+function rangeDialog(report = false) {
+  const r = report ? own : F.range && !F.range.all ? F.range : null; pickR = { report, from: r?.from || '', to: r?.to || '', pick: 'from', m: (r?.from || month).slice(0, 7) };
+  open(`<h2>Select dates</h2><div id="rangebox">${rangeHtml()}</div><div class="acts"><p class="err" role="alert"></p><span class="left">${btn(icon('cal') + 'All time', 'rall', '', 'btn alt')}</span>${btn('Cancel', 'close')}<button class="btn" id="rok" ${r ? '' : 'disabled'}>OK</button></div>`, () => {
+    if (!pickR.from) return 'Choose a date.'; (pickR.report ? setOwn : setRange)({ from: pickR.from, to: pickR.to || pickR.from });
   }, null, 'sheet');
 }
-const setRange = r => { F.range = r; limit = 200; render(); };
-function paintRange(focus) { $('#rangebox').innerHTML = rangeHtml(); $('#rok').disabled = !(pickR.from && pickR.to); $('#dlg .err').textContent = ''; $(`#rangebox ${focus}`)?.focus(); }
+const setRange = r => { F.range = r; limit = 200; render(); }, setOwn = r => { own = r; by = 'Range'; limit = 200; render(); };
+const allDays = () => { const l = store.data.Entries.map(r => r.date).sort(); return { from: l[0] || now, to: l.at(-1) || now }; };
+function paintRange(focus) { $('#rangebox').innerHTML = rangeHtml(); $('#rok').disabled = !pickR.from; $('#dlg .err').textContent = ''; $(`#rangebox ${focus}`)?.focus(); }
 // The filter box: categories as pictures, the amount between two ends, the kind, the groups, and words in the title or the note.
 // Nothing changes until Apply. The amount ends move finely for small sums and in bigger steps for large ones.
 const topAmount = () => Math.max(0, ...store.data.Entries.map(r => r.amount), ...store.data.Upcoming.map(r => r.amount));
@@ -337,7 +338,7 @@ function filterChips() {
 }
 // One line on the Summary page: more or less than the month or year before.
 function versusLine() {
-  const v = store.versus(by, month, now); if (!v) return '';
+  const v = by !== 'Range' && store.versus(by, month, now); if (!v) return '';
   const name = by === 'Year' ? v.before : date(v.before + '-01', { month: 'long' }), less = v.diff < 0;
   const than = v.until ? `by ${date(v.until, { day: 'numeric', month: 'long', ...(by === 'Year' && { year: 'numeric' }) })}` : `in ${name}`;
   return `<p class="versus ${v.diff ? less ? 'less' : 'more' : ''}">${v.diff ? icon(less ? 'down' : 'up') : icon('check')}<span>${v.diff ? `<b>${rs(Math.abs(v.diff))} ${less ? 'less' : 'more'}</b> spent than ${than}` : `The same as you spent ${than}`} <span class="mute">(${fmt(v.was)})</span></span></p>\n`;
@@ -367,8 +368,7 @@ const views = {
 <div class="tiles slide" data-n="2" data-keep="home-accounts">${M.list.map(a => `<div class="tile"><button type="button" class="open" data-go="account/${esc(encodeURIComponent(a.name))}">${named(a)}<b class="${a.left < 0 ? 'over' : ''}">${minus(a.left)}</b><small>left of ${fmt(a.amount)}</small></button>${btn(icon('edit'), 'amount', `data-v="${esc(a.name)}" aria-label="Edit the amount in ${esc(a.name)} for ${mName(month)}" title="Edit amount"`, 'pen')}</div>`).join('')}</div></section></div>
 <section><div class="head"><h2>Where it was spent${tip('groups')}</h2>${btn(icon('plus') + 'Group', 'group', '', 'chip')}</div>
 <div class="tiles slide" data-n="3" data-keep="home-groups">${store.groups.map(g => { const l = all.filter(r => r.group === g.name); return `<div class="tile" style="--c:${esc(g.color)}"><button type="button" class="open" data-go="group/${esc(encodeURIComponent(g.name))}"><span>${dot(g.color)}${esc(g.name)}</span><b>${fmt(total(l))}</b><small>${plural(l.length, 'transaction', 'transactions')}</small></button></div>`; }).join('')}</div></section>
-<div class="two"><section><div class="head"><h2>Recent expenses${tip('recent')}</h2>${rows.length ? btn('See all', 'seeall', '', 'chip') : ''}</div>${rows.length ? byDay(rows.slice(0, 8)) : empty(isNow() ? 'No expenses yet this month. Press + to add the first one.' : 'No expenses in this month.')}</section>
-<section><h2>Spending by category${tip('bycat')}</h2>${all.length ? byCategory(all, 'showcat') : empty('Your categories appear here once you add an expense.')}</section></div>`];
+<section><h2>Recent expenses${tip('recent')}</h2>${rows.length ? byDay(rows.slice(0, 5)) + btn('View all', 'seeall', '', 'btn alt viewall') : empty(isNow() ? 'No expenses yet this month. Press + to add the first one.' : 'No expenses in this month.')}</section>`];
   },
   transactions() {
     const q = F.q.trim();
@@ -389,21 +389,21 @@ const views = {
   },
   // The whole report: one month with all its transactions, or a year month by month.
   summary() {
-    const yr = by === 'Year', y = month.slice(0, 4), [from, to] = yr ? [y + '-01-01', y + '-12-31'] : store.period('Monthly', month + '-01'), rows = newest(store.range(from, to)), spent = total(rows);
+    const yr = by === 'Year', cu = by === 'Range', y = month.slice(0, 4), [from, to] = cu ? [own.from, own.to] : yr ? [y + '-01-01', y + '-12-31'] : store.period('Monthly', month + '-01'), rows = newest(store.range(from, to)), spent = total(rows);
     const months = yr ? Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`) : [month], Ms = months.map(m => store.monthly(m));
-    const accs = store.accounts.map((a, i) => { const sum = k => Ms.reduce((t, M) => t + M.list[i][k], 0); return { ...a, amount: sum('amount'), spent: sum('spent'), left: sum('left') }; }).filter((a, i) => i === 0 || a.amount || a.spent);
+    const accs = cu ? store.accounts.map(a => { const l = rows.filter(r => r.account === a.name); return { ...a, spent: total(l), n: l.length }; }).filter((a, i) => i === 0 || a.n) : store.accounts.map((a, i) => { const sum = k => Ms.reduce((t, M) => t + M.list[i][k], 0); return { ...a, amount: sum('amount'), spent: sum('spent'), left: sum('left') }; }).filter((a, i) => i === 0 || a.amount || a.spent);
     const groups = store.groups.map(g => { const l = rows.filter(r => r.group === g.name); return { ...g, spent: total(l), n: l.length }; });
     const fig = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`, dash = '<span class="mute">–</span>', num = n => n ? minus(n) : dash;
-    const name = yr ? y : mName(month), left = M => `<td class="${M.left < 0 ? 'over' : ''}">${M.amount || M.spent ? minus(M.left) : dash}</td>`;
+    const name = cu ? 'these dates' : yr ? y : mName(month), left = M => `<td class="${M.left < 0 ? 'over' : ''}">${M.amount || M.spent ? minus(M.left) : dash}</td>`;
     const tot = k => Ms.reduce((t, M) => t + M[k], 0), inG = (m, g) => total(rows.filter(r => r.group === g && r.date.startsWith(m)));
-    return [monthBar(yr ? y : mName(month), yr ? 'year' : 'month'), `<div class="period">${`<div class="segtip">${seg('by', [['Month', 'By month'], ['Year', 'By year']], by)}${tip('summary')}</div>`}<div class="chips">${btn(icon('file') + 'Download PDF', 'pdf', '', 'chip')}${btn(icon('sheet') + 'Download Excel', 'xlsx', '', 'chip')}${tip('downloads')}</div></div>
-${versusLine()}<div class="two"><div>${accs.map(a => `<section class="report"><h2>${named(a)}</h2><div class="facts">${fig('Amount', fmt(a.amount))}${fig('Spent', fmt(a.spent))}${fig('Left', minus(a.left), a.left < 0 ? 'over' : 'ok')}</div></section>`).join('')}
+    return [cu ? '<div class="month plain"><h1>Summary</h1></div>' : monthBar(yr ? y : mName(month), yr ? 'year' : 'month'), `<div class="period">${`<div class="segtip">${seg('by', [['Month', 'By month'], ['Year', 'By year'], ['Range', 'Custom']], by)}${tip('summary')}</div>`}${cu ? btn(`${icon('cal')}<span>${rangeName(own)}</span>${icon('edit')}`, 'owndates', 'id="own-btn" aria-haspopup="dialog" title="Change the dates"', 'btn alt owndates') : ''}<div class="chips">${btn(icon('file') + 'Download PDF', 'pdf', '', 'chip')}${btn(icon('sheet') + 'Download Excel', 'xlsx', '', 'chip')}${tip('downloads')}</div></div>
+${versusLine()}<div class="two"><div>${accs.map(a => `<section class="report"><h2>${named(a)}</h2><div class="facts">${cu ? fig('Spent', fmt(a.spent)) + fig('Transactions', fmt(a.n)) : fig('Amount', fmt(a.amount)) + fig('Spent', fmt(a.spent)) + fig('Left', minus(a.left), a.left < 0 ? 'over' : 'ok')}</div></section>`).join('')}
 <section><h2>Where it was spent</h2>${groups.map(g => `<button type="button" class="row" data-do="opengroup" data-v="${esc(g.name)}"><span class="main"><span>${dot(g.color)}${esc(g.name)}</span><small>${plural(g.n, 'transaction', 'transactions')}</small></span><span class="amt">${fmt(g.spent)}<small>${spent ? Math.round(g.spent / spent * 100) : 0}%</small></span></button>`).join('')}<p class="ends"><span>Total spent in ${name}</span><strong>${rs(spent)}</strong></p></section></div>
 <section><h2>By category</h2>${rows.length ? byCategory(rows, yr ? 'none' : 'showcat') : empty('Nothing spent in ' + name + '.')}</section></div>
 ${yr ? `<section><h2>Month by month${tip('table')}</h2><p class="mute">Press a month to see its report and all its transactions.</p><div class="scroll"><table><thead><tr><th>Month</th><th>Amount</th><th>Spent</th><th>Left</th>${groups.map(g => `<th>${dot(g.color)}${esc(g.name)}</th>`).join('')}</tr></thead>
 <tbody>${months.map((m, i) => { const M = Ms[i]; return `<tr><th scope="row"><button type="button" data-do="openmonth" data-v="${m}">${date(m + '-01', { month: 'long' })}</button></th><td>${num(M.amount)}</td><td>${num(M.spent)}</td>${left(M)}${groups.map(g => `<td>${num(inG(m, g.name))}</td>`).join('')}</tr>`; }).join('')}</tbody>
 <tfoot><tr><th>Total</th><td>${num(tot('amount'))}</td><td>${num(spent)}</td>${left({ amount: tot('amount'), spent, left: tot('left') })}${groups.map(g => `<td>${num(g.spent)}</td>`).join('')}</tr></tfoot></table></div></section>` : ''}
-${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${rows.length ? listed(rows) : empty('No expenses in this month.')}</section>`}`];
+${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${rows.length ? listed(rows) : empty(cu ? 'No expenses on these dates.' : 'No expenses in this month.')}</section>`}`];
   },
   settings() {
     const KEYS = { Accounts: 'setaccounts', Groups: 'setgroups', Categories: 'setcats', 'Icon style': 'look', Theme: 'theme', Notifications: 'notify', 'Repeating every month': 'repeats', 'Google Sheets': 'sheets', Backup: 'backup' };
@@ -423,7 +423,7 @@ function render() {
   const a = document.activeElement, id = a?.closest('#app') && a.id, pos = id && a.matches('input[type=text]') ? [a.selectionStart, a.selectionEnd] : null, [head, body] = views[page]();
   const row = strip && $('.mstrip'); if (row) { const i = getComputedStyle(row.querySelector('.mbar')); strip.x = row.scrollLeft; strip.l = parseFloat(i.left); strip.w = parseFloat(i.width); }
   const kept = new Map([...document.querySelectorAll('#app [data-keep]')].map(s => [s.dataset.keep, s.scrollLeft]));
-  const was = motion.before({ page, key: detail ? detail.k + '/' + encodeURIComponent(detail.v) : '', month, span: page === 'detail' ? detail.span : by });
+  const was = motion.before({ page, key: detail ? detail.k + '/' + encodeURIComponent(detail.v) : '', month, span: page === 'detail' ? detail.span : by === 'Range' ? own.from + own.to : by });
   $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Expense Diary</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}><i class="ni">${icon(k)}</i>${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
 <main><header>${head}<button type="button" id="status" data-do="status"></button></header>
 ${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
@@ -715,9 +715,9 @@ function categoryDialog(c) {
   });
 }
 // The month or year shown on the Summary page, and a file for it.
-const period = () => by === 'Year' ? { y: month.slice(0, 4) } : { m: month };
+const period = () => by === 'Range' ? own : by === 'Year' ? { y: month.slice(0, 4) } : { m: month };
 function download(bytes, ext, type) {
-  const name = `Expense Diary - ${by === 'Year' ? month.slice(0, 4) : mName(month)}.${ext}`, a = document.createElement('a');
+  const name = `Expense Diary - ${by === 'Range' ? daysName(own) : by === 'Year' ? month.slice(0, 4) : mName(month)}.${ext}`, a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast(`${name} downloaded`);
 }
@@ -811,10 +811,10 @@ const act = {
   amount: d => amountDialog(d.v), account: d => accountDialog(d.v && store.accounts.find(a => a.name === d.v)), group: d => groupDialog(d.v && store.group(d.v)), category: d => categoryDialog(d.id && find('Categories', d.id)),
   month: d => { month = shiftMonth(month, +d.v); limit = 200; render(); }, year: d => { month = shiftMonth(month, 12 * d.v); limit = 200; render(); }, today: () => toMonth(now.slice(0, 7)),
   pickmonth: d => toMonth(d.v),
-  openmonth: d => { month = d.v; by = 'Month'; limit = 200; render(); scrollTo(0, 0); }, opengroup: d => { go('group/' + encodeURIComponent(d.v)); detail.span = by; render(); }, cat: d => { detail.cat = detail.cat === d.v ? '' : d.v; render(); },
-  seeall: () => { F = blankF(); go('transactions'); }, showcat: d => { F = { ...blankF(), cats: [d.v] }; go('transactions'); }, clear: () => { F = blankF(); render(); }, filters: () => filterDialog(), clearx: () => { Object.assign(F, blankX(), { groups: [] }); limit = 200; closeDlg(); render(); $('#f-btn')?.focus({ preventScroll: true }); }, torepeats: () => { if (folded('rep')) $('#fold-rep').click(); $('.repeats:not(.upcoming)').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+  openmonth: d => { month = d.v; by = 'Month'; limit = 200; render(); scrollTo(0, 0); }, opengroup: d => { if (by === 'Range') { F = { ...blankF(), groups: [d.v], range: own }; return go('transactions'); } go('group/' + encodeURIComponent(d.v)); detail.span = by; render(); }, cat: d => { detail.cat = detail.cat === d.v ? '' : d.v; render(); },
+  seeall: () => { F = blankF(); go('transactions'); }, showcat: d => { F = { ...blankF(), cats: [d.v], ...(page === 'summary' && by === 'Range' && { range: own }) }; go('transactions'); }, clear: () => { F = blankF(); render(); }, filters: () => filterDialog(), clearx: () => { Object.assign(F, blankX(), { groups: [] }); limit = 200; closeDlg(); render(); $('#f-btn')?.focus({ preventScroll: true }); }, torepeats: () => { if (folded('rep')) $('#fold-rep').click(); $('.repeats:not(.upcoming)').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
   fold: (d, b) => { const shut = b.closest('.fold').classList.toggle('shut'); LS.setItem('daily:fold' + (d.v && ':' + d.v), shut ? '1' : ''); b.setAttribute('aria-expanded', !shut); b.title = `${shut ? 'Show' : 'Hide'} ${d.what}`; },
-  range: () => rangeDialog(), unrange: () => { setRange(null); $('#r-btn')?.focus(); }, rall: () => { closeDlg(); setRange({ all: true }); },
+  range: () => rangeDialog(), unrange: () => { setRange(null); $('#r-btn')?.focus(); }, rall: () => { const mine = pickR.report; closeDlg(); mine ? setOwn(allDays()) : setRange({ all: true }); }, owndates: () => rangeDialog(true),
   rfield: d => { pickR.pick = d.v; if (pickR[d.v]) pickR.m = pickR[d.v].slice(0, 7); paintRange(`[data-do=rfield][data-v=${d.v}]`); },
   rmonth: d => { pickR.m = shiftMonth(pickR.m, +d.v); paintRange(`[data-do=rmonth][data-v="${d.v}"]`); },
   // The first press is the start, the next one the end. An end before the start becomes the new start.
@@ -863,7 +863,7 @@ document.addEventListener('change', e => {
   // “All” stands for no category in particular, so it and the others switch each other off.
   if (t.name === 'xcat') { const l = [...document.querySelectorAll('#dlg [name=xcat]')]; if (!t.value) l.forEach(x => { x.checked = !x.value; }); else l[0].checked = !l.slice(1).some(x => x.checked); }
   if (t.name === 'span') { detail.span = t.value; detail.cat = ''; render(); }
-  if (t.name === 'by') { by = t.value; limit = 200; render(); }
+  if (t.name === 'by') { if (t.value === 'Range' && !own) { render(); return rangeDialog(true); } by = t.value; limit = 200; render(); }
   if (t.name === 'icons') change([store.settingOp('look', t.value === 'color' ? '' : t.value)]);
   if (t.name === 'theme') change([store.settingOp('theme', t.value)]);
   if (t.name === 'notify') change([store.settingOp(t.value, t.checked ? '' : 'off')]);

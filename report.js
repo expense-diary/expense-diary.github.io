@@ -18,16 +18,18 @@ function names(list, rows, key) {
   for (const r of rows) if (r[key] && !known.has(r[key])) { known.add(r[key]); out.push({ name: r[key], color: '#566573' }); }
   return out;
 }
-// Everything one report needs, for a month ({ m: '2026-12' }) or a year ({ y: '2026' }).
+const dShort = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+export const daysName = p => p.from === p.to ? dShort(p.from) : `${dShort(p.from)} to ${dShort(p.to)}`;
+// Everything one report needs, for a month ({ m: '2026-12' }), a year ({ y: '2026' }) or some days ({ from, to }). Amounts belong to whole months, so days have none.
 export function model(data, period) {
-  const year = !!period.y, key = period.y || period.m, rows = data.Entries.filter(r => r.date.startsWith(key)).sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '') || a.id.localeCompare(b.id));
-  const amounts = data.Amounts.filter(r => r.month.startsWith(key)), spent = sum(rows), amount = sum(amounts);
+  const days = !!period.from, year = !!period.y, key = period.y || period.m || '', rows = data.Entries.filter(r => days ? r.date >= period.from && r.date <= period.to : r.date.startsWith(key)).sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '') || a.id.localeCompare(b.id));
+  const amounts = days ? [] : data.Amounts.filter(r => r.month.startsWith(key)), spent = sum(rows), amount = sum(amounts);
   const accounts = names(data.Accounts, data.Entries, 'account').map(a => { const s = sum(rows.filter(r => r.account === a.name)), am = sum(amounts.filter(r => r.account === a.name)); return { name: a.name, amount: am, spent: s, left: cents(am - s) }; }).filter((a, i) => i === 0 || a.amount || a.spent);
   const share = s => spent ? s / spent : 0, groupsAll = names(data.Groups, data.Entries, 'group');
   const groups = groupsAll.map(g => { const l = rows.filter(r => r.group === g.name); return { name: g.name, color: g.color, spent: sum(l), n: l.length, share: share(sum(l)) }; });
   const cats = [...new Set(rows.map(r => r.category))].map(c => { const l = rows.filter(r => r.category === c), info = data.Categories.find(x => x.name === c); return { name: c || 'No category', color: info?.color || '#566573', spent: sum(l), n: l.length, share: share(sum(l)) }; }).sort((a, b) => b.spent - a.spent);
   const months = year ? MONTHS.map((_, i) => { const m = `${key}-${String(i + 1).padStart(2, '0')}`, l = rows.filter(r => r.date.startsWith(m)), am = sum(amounts.filter(r => r.month === m)); return { m, name: MONTHS[i], amount: am, spent: sum(l), left: cents(am - sum(l)), n: l.length, groups: groups.map(g => sum(l.filter(r => r.group === g.name))) }; }) : [];
-  return { year, key, title: year ? key : monthName(key), amount, spent, left: cents(amount - spent), n: rows.length, accounts, groups, cats, months, rows };
+  return { days, year, key, title: days ? daysName(period) : year ? key : monthName(key), amount, spent, left: cents(amount - spent), n: rows.length, accounts, groups, cats, months, rows };
 }
 // Years that have anything in them, newest first.
 export const years = data => [...new Set([...data.Entries.map(r => r.date.slice(0, 4)), ...data.Amounts.map(r => r.month.slice(0, 4))])].sort().reverse();
@@ -100,6 +102,7 @@ const width = (s, size, bold) => [...s].reduce((t, ch) => t + ((bold ? HB : HV)[
 const fit = (s, w, size, bold) => { s = latin(s); if (width(s, size, bold) <= w) return s; while (s && width(s + '...', size, bold) > w) s = s.slice(0, -1); return s + '...'; };
 const col = hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
 
+const kindOf = R => R.days ? 'Custom' : R.year ? 'Yearly' : 'Monthly';
 export function pdf(data, period, made = new Date()) {
   const R = model(data, period), W = 595, H = 842, X = 40, CW = W - 2 * X, BOTTOM = H - 48, pages = [];
   let ops, y;
@@ -128,11 +131,11 @@ export function pdf(data, period, made = new Date()) {
   page();
   rect(0, 0, W, 92, TEAL);
   text('Expense Diary', X, 42, 21, '#ffffff', true);
-  text(R.year ? `Yearly report  |  ${R.title}` : `Monthly report  |  ${R.title}`, X, 66, 12, '#cfe6e1');
+  text(`${kindOf(R)} report  |  ${R.title}`, X, 66, 12, '#cfe6e1');
   text(`Made on ${dayName(made.toISOString().slice(0, 10))}`, X, 66, 9, '#cfe6e1', false, 'right', CW);
   y = 112;
-  const boxes = [['Amount', R.amount], ['Spent', R.spent], ['Left', R.left], ['Transactions', R.n]], bw = (CW - 30) / 4;
-  boxes.forEach(([k, v], i) => { const x = X + i * (bw + 10); rect(x, y, bw, 56, '#eef2f1'); text(k, x + 12, y + 19, 9, GREY); text(i === 3 ? fmt(v) : money(v), x + 12, y + 41, 15, v < 0 ? '#b02e26' : INK, true); });
+  const boxes = R.days ? [['Spent', R.spent], ['Transactions', R.n]] : [['Amount', R.amount], ['Spent', R.spent], ['Left', R.left], ['Transactions', R.n]], bw = (CW - 30) / 4;
+  boxes.forEach(([k, v], i) => { const x = X + i * (bw + 10); rect(x, y, bw, 56, '#eef2f1'); text(k, x + 12, y + 19, 9, GREY); text(k === 'Transactions' ? fmt(v) : money(v), x + 12, y + 41, 15, v < 0 ? '#b02e26' : INK, true); });
   y += 72;
   const pct = s => Math.round(s * 100) + '%', N = (k, h, w) => ({ h, w, right: true, get: r => fmt(r[k]) });
   if (R.year) {
@@ -141,7 +144,7 @@ export function pdf(data, period, made = new Date()) {
     table([{ h: 'Month', w: mw, get: r => r.name }, N('amount', 'Amount', 70), N('spent', 'Spent', 70), { ...N('left', 'Left', 70), red: r => r.left < 0, get: r => (r.left < 0 ? '-' : '') + fmt(Math.abs(r.left)) }, N('n', 'Items', 60), ...g.map((x, i) => ({ h: x.name, w: gw, right: true, get: r => fmt(r.groups[R.groups.indexOf(x)]) }))],
       R.months.filter(m => m.amount || m.n), ['Total', fmt(R.amount), fmt(R.spent), (R.left < 0 ? '-' : '') + fmt(Math.abs(R.left)), fmt(R.n), ...g.map(x => fmt(x.spent))]);
   }
-  if (R.accounts.length > 1) { title('Accounts'); table([{ h: 'Account', w: CW - 270, get: r => r.name }, N('amount', 'Amount', 90), N('spent', 'Spent', 90), { ...N('left', 'Left', 90), red: r => r.left < 0, get: r => (r.left < 0 ? '-' : '') + fmt(Math.abs(r.left)) }], R.accounts); }
+  if (R.accounts.length > 1) { title('Accounts'); table(R.days ? [{ h: 'Account', w: CW - 100, get: r => r.name }, N('spent', 'Spent', 100)] : [{ h: 'Account', w: CW - 270, get: r => r.name }, N('amount', 'Amount', 90), N('spent', 'Spent', 90), { ...N('left', 'Left', 90), red: r => r.left < 0, get: r => (r.left < 0 ? '-' : '') + fmt(Math.abs(r.left)) }], R.accounts); }
   title('Where it was spent');
   table([{ h: 'Spent on', w: CW - 270, get: r => r.name, dot: r => r.color }, N('spent', 'Spent', 100), { h: 'Share', w: 70, right: true, get: r => pct(r.share) }, N('n', 'Transactions', 100)], R.groups, ['Total', fmt(R.spent), R.spent ? '100%' : '0%', fmt(R.n)]);
   title('By category');
@@ -149,7 +152,7 @@ export function pdf(data, period, made = new Date()) {
   else { text('Nothing was spent in this period.', X, y + 10, 9, GREY); y += 26; }
   title(R.year ? 'All transactions of the year' : 'All transactions');
   const many = R.accounts.length > 1 || new Set(R.rows.map(r => r.account)).size > 1, rest = CW - 108 - 80 - (many ? 75 : 0) - 95 - 70;
-  if (R.rows.length) table([{ h: 'Date', w: 108, get: r => new Date(r.date + 'T12:00').toLocaleDateString('en-GB', R.year ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }) + (r.time ? '  ' + clock12(r.time) : '') }, { h: 'Item', w: rest, get: r => r.title || r.category }, { h: 'Category', w: 95, get: r => r.category }, { h: 'Spent on', w: 80, get: r => r.group, dot: r => names(data.Groups, data.Entries, 'group').find(g => g.name === r.group)?.color || '#566573' }, ...(many ? [{ h: 'Paid from', w: 75, get: r => r.account }] : []), N('amount', 'Amount', 70)],
+  if (R.rows.length) table([{ h: 'Date', w: 108, get: r => new Date(r.date + 'T12:00').toLocaleDateString('en-GB', R.year || R.days ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }) + (r.time ? '  ' + clock12(r.time) : '') }, { h: 'Item', w: rest, get: r => r.title || r.category }, { h: 'Category', w: 95, get: r => r.category }, { h: 'Spent on', w: 80, get: r => r.group, dot: r => names(data.Groups, data.Entries, 'group').find(g => g.name === r.group)?.color || '#566573' }, ...(many ? [{ h: 'Paid from', w: 75, get: r => r.account }] : []), N('amount', 'Amount', 70)],
     R.rows, ['Total', '', '', '', ...(many ? [''] : []), fmt(R.spent)]);
   else text('No transactions in this period.', X, y + 10, 9, GREY);
   pages.forEach((o, i) => { ops = o; text(`Expense Diary  |  ${R.title}`, X, H - 24, 8, GREY); text(`Page ${i + 1} of ${pages.length}`, X, H - 24, 8, GREY, false, 'right', CW); });
@@ -195,14 +198,15 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleShe
 export function xlsx(data, period, made = new Date()) {
   const R = model(data, period), S = [], merges = [], line = (...c) => S.push(c), gap = () => S.push([]);
   const band = t => { line([t, 'band'], ['', 'band'], ['', 'band'], ['', 'band'], ['', 'band']); merges.push(`A${S.length}:E${S.length}`); };
-  line(['Expense Diary', 'title']); line([`${R.year ? 'Yearly' : 'Monthly'} report: ${R.title}. Made on ${dayName(made.toISOString().slice(0, 10))}.`, 'note']); gap();
-  line(...['Amount', 'Spent', 'Left', 'Transactions'].map(t => [t, 'head'])); line([R.amount, 'big'], [R.spent, 'big'], [R.left, 'big'], [R.n, 'big']); gap();
+  line(['Expense Diary', 'title']); line([`${kindOf(R)} report: ${R.title}. Made on ${dayName(made.toISOString().slice(0, 10))}.`, 'note']); gap();
+  if (R.days) { line(['Spent', 'head'], ['Transactions', 'head']); line([R.spent, 'big'], [R.n, 'big']); }
+  else { line(...['Amount', 'Spent', 'Left', 'Transactions'].map(t => [t, 'head'])); line([R.amount, 'big'], [R.spent, 'big'], [R.left, 'big'], [R.n, 'big']); } gap();
   if (R.year) {
     band('Month by month'); line(...['Month', 'Amount', 'Spent', 'Left', 'Transactions', ...R.groups.map(g => g.name)].map(t => [t, 'head']));
     for (const m of R.months) if (m.amount || m.n) line(m.name, [m.amount, 'num'], [m.spent, 'num'], [m.left, 'num'], [m.n, 'num'], ...m.groups.map(v => [v, 'num']));
     line(['Total', 'total'], [R.amount, 'totalNum'], [R.spent, 'totalNum'], [R.left, 'totalNum'], [R.n, 'totalNum'], ...R.groups.map(g => [g.spent, 'totalNum'])); gap();
   }
-  if (R.accounts.length > 1) { band('Accounts'); line(...['Account', 'Amount', 'Spent', 'Left'].map(t => [t, 'head'])); for (const a of R.accounts) line(a.name, [a.amount, 'num'], [a.spent, 'num'], [a.left, 'num']); gap(); }
+  if (R.accounts.length > 1) { band('Accounts'); line(...(R.days ? ['Account', 'Spent'] : ['Account', 'Amount', 'Spent', 'Left']).map(t => [t, 'head'])); for (const a of R.accounts) R.days ? line(a.name, [a.spent, 'num']) : line(a.name, [a.amount, 'num'], [a.spent, 'num'], [a.left, 'num']); gap(); }
   band('Where it was spent'); line(...['Spent on', 'Spent', 'Share', 'Transactions'].map(t => [t, 'head']));
   for (const g of R.groups) line(g.name, [g.spent, 'num'], [g.share, 'pct'], [g.n, 'num']);
   line(['Total', 'total'], [R.spent, 'totalNum'], ['', 'total'], [R.n, 'totalNum']); gap();

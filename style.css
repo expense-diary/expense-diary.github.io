@@ -270,3 +270,5 @@ h2:has(> .info) { display: flex; align-items: center; }
   .fab { display: none; } main { margin-left: max(212px, calc(212px + (100vw - 212px - 1560px) / 2)); padding: 18px 28px 50px; max-width: 1560px; } header { margin: -18px -28px 8px; padding: 18px 28px 8px; } section { padding: 20px 22px; }
   .two { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; } .tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } .report .facts { justify-content: start; gap: 10px 70px; } .scroll { margin-inline: 0; padding: 0; } #toast { left: 240px; bottom: 24px; }
 }
+.viewall { width: 100%; margin-top: 10px; justify-content: center; } .owndates { display: flex; align-items: center; justify-content: center; gap: 9px; } .owndates svg:last-child { width: 17px; height: 17px; opacity: .7; }
+@media (max-width: 480px) { .segtip .seg span { padding-inline: 6px; } }
