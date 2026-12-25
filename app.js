@@ -2,6 +2,7 @@ import { CONFIG } from './config.js';
 import { ICONS } from './icons.js';
 import { ART } from './art.js';
 import { clockIn } from './clock.js';
+import * as motion from './motion.js';
 import { pdf, xlsx, clock12 } from './report.js';
 import { HELP } from './help.js';
 import { Store, Google, sync, queueAll, readBackup, restore, parseAmount, today, isoDate, shiftDay, shiftMonth, daysBetween, newest, total, same, uid, COLORS, P } from './store.js';
@@ -203,13 +204,13 @@ function settle(s) {
   b.dataset.v === month ? slideTo(s, b) : toMonth(b.dataset.v);
 }
 // Shows another month. On the Transactions page the old list slides out while the new one slides in; dx is how far a finger has already moved it.
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm = motion.calm;
 function toMonth(m, dx = 0) {
   if (m === month) return;
   const dir = m > month ? 1 : -1, old = page === 'transactions' && !calm() && $('.txlist'), from = old && $('.txslide').getBoundingClientRect().top, ghost = old && old.cloneNode(true);
   month = m; limit = 200; render();
   const box = $('.txslide'); if (!box || !ghost) return;
-  if (box.getBoundingClientRect().top < 0) scrollBy(0, box.getBoundingClientRect().top - 10); // a list read far down starts again at its top
+  if (box.getBoundingClientRect().top < 62) scrollBy(0, box.getBoundingClientRect().top - 72); // a list read far down starts again at its top
   ghost.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); ghost.classList.replace('txlist', 'ghost'); ghost.inert = true; ghost.style.transform = ''; ghost.style.top = from - box.getBoundingClientRect().top + 'px'; box.append(ghost);
   const w = box.offsetWidth + 14, how = { duration: 380, easing: 'cubic-bezier(.22, 1, .36, 1)' }, at = x => ({ transform: `translateX(${x}px)` });
   box.querySelector('.txlist').animate([at(dir * w + dx), at(0)], how); ghost.animate([at(dx), at(-dir * w)], { ...how, fill: 'forwards' }).onfinish = () => ghost.remove(); setTimeout(() => ghost.remove(), 420);
@@ -222,7 +223,7 @@ function shift(d, dx) {
   const w = box.offsetWidth + 14, b = s.querySelector('[aria-current]'), n = dx < 0 ? b.nextElementSibling : b.previousElementSibling, to = n?.dataset.v; dx = to ? Math.max(-w, Math.min(w, dx)) : dx / 4;
   if (d.to !== to) {
     d.side?.remove(); d.side = null; d.to = to;
-    if (to) { const t = document.createElement('template'); t.innerHTML = listOf(to); const g = d.side = t.content.firstElementChild; g.className = 'ghost'; g.inert = true; g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); d.top = Math.max(0, 10 - box.getBoundingClientRect().top); g.style.top = d.top + 'px'; box.append(g); d.tall = d.top + g.offsetHeight; }
+    if (to) { const t = document.createElement('template'); t.innerHTML = listOf(to); const g = d.side = t.content.firstElementChild; g.className = 'ghost'; g.inert = true; g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); d.top = box.getBoundingClientRect().top < 62 ? 72 - box.getBoundingClientRect().top : 0; g.style.top = d.top + 'px'; box.append(g); d.tall = d.top + g.offsetHeight; }
   }
   d.dx = dx; const p = Math.abs(dx) / w; l.style.transform = `translateX(${dx}px)`;
   if (d.side) d.side.style.transform = `translateX(${dx + (dx < 0 ? w : -w)}px)`;
@@ -422,13 +423,16 @@ function render() {
   const a = document.activeElement, id = a?.closest('#app') && a.id, pos = id && a.matches('input[type=text]') ? [a.selectionStart, a.selectionEnd] : null, [head, body] = views[page]();
   const row = strip && $('.mstrip'); if (row) { const i = getComputedStyle(row.querySelector('.mbar')); strip.x = row.scrollLeft; strip.l = parseFloat(i.left); strip.w = parseFloat(i.width); }
   const kept = new Map([...document.querySelectorAll('#app [data-keep]')].map(s => [s.dataset.keep, s.scrollLeft]));
-  $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Expense Diary</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
+  const was = motion.before({ page, key: detail ? detail.k + '/' + encodeURIComponent(detail.v) : '', month, span: page === 'detail' ? detail.span : by });
+  $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Expense Diary</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}><i class="ni">${icon(k)}</i>${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
 <main><header>${head}<button type="button" id="status" data-do="status"></button></header>
 ${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
 <button type="button" class="fab" data-do="add" aria-label="Add expense">${icon('plus')}</button>`;
   paintStatus(); theme(); notices(); placeStrip();
   fitRows($('#app')); document.querySelectorAll('#app [data-keep]').forEach(s => { s.scrollLeft = kept.get(s.dataset.keep) || 0; });
   const e = id && document.getElementById(id); if (e) { e.focus({ preventScroll: true }); if (pos) e.setSelectionRange(...pos); }
+  if (place !== null) { scrollTo(0, place); place = null; }
+  motion.after(was);
 }
 
 /* ---------- dialogs ---------- */
@@ -437,7 +441,7 @@ let onSave, ed = null, after = null;
 function open(html, save, state = null, look = '') {
   const d = $('#dlg'); onSave = save; ed = state; d.className = state ? 'full' : look; // an expense fills the screen; smaller windows stay in the middle
   d.innerHTML = `<form autocomplete="off" novalidate>${html}</form>`;
-  if (!d.open) d.showModal(); d.querySelectorAll('textarea').forEach(grow); if (ed) paintSum(); fitRows(d); d.querySelectorAll('.slide :checked').forEach(x => reveal(x)); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
+  if (!d.open) { d.showModal(); if (state) motion.grow(d); } d.querySelectorAll('textarea').forEach(grow); if (ed) paintSum(); fitRows(d); d.querySelectorAll('.slide :checked').forEach(x => reveal(x)); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
 }
 // A note starts as one line and gets taller as the text needs more lines. The box's borders are added to the text's height.
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + 'px';
@@ -445,7 +449,7 @@ function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + t.
   const bar = t === document.activeElement && t.closest('form')?.querySelector('.acts'), hidden = bar ? t.getBoundingClientRect().bottom + 8 - bar.getBoundingClientRect().top : 0;
   if (hidden > 0) $('#dlg').scrollTop += hidden;
 }
-function closeDlg(made) { const f = after; after = null; if (f) f(made); else { ed = null; $('#dlg').close(); } return true; }
+function closeDlg(made) { const f = after; after = null; if (f) f(made); else { const d = $('#dlg'), full = d.classList.contains('full') && d.open; ed = null; d.close(); if (full) motion.shrink(d); } return true; }
 const acts = (label, left = '') => `<div class="acts"><p class="err" role="alert"></p>${left ? `<span class="left">${left}</span>` : ''}${btn('Cancel', 'close')}<button class="btn">${label}</button></div>`;
 const del = (act, id) => btn('Delete', act, `data-id="${esc(id)}"`, 'btn danger');
 const field = (label, html, cls = '') => `<label class="${cls}">${label}${html}</label>`;
@@ -824,9 +828,10 @@ const act = {
   pdf: () => download(pdf(store.data, period()), 'pdf', 'application/pdf'), xlsx: () => download(xlsx(store.data, period()), 'xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
   pickfile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && restoreDialog(i.files[0]); i.click(); },
 };
-function show() { route(); limit = 200; render(); scrollTo(0, 0); }
-function go(p) { history.pushState({ inApp: true }, '', '#' + p); show(); }
-addEventListener('popstate', () => { after = null; if ($('#dlg').open) closeDlg(); show(); });
+function show(y = 0) { route(); limit = 200; place = y; render(); }
+let place = null; const places = new Map(); history.scrollRestoration = 'manual'; // where each page was left
+function go(p) { places.set(location.hash, scrollY); history.pushState({ inApp: true }, '', '#' + p); show(); }
+addEventListener('popstate', () => { after = null; if ($('#dlg').open) closeDlg(); show(places.get(location.hash) || 0); });
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-do],[data-go]'); if (b) b.dataset.go ? go(b.dataset.go) : act[b.dataset.do](b.dataset, b); });
 document.addEventListener('submit', e => { e.preventDefault(); const r = onSave?.(new FormData(e.target)); if (typeof r === 'string') $('#dlg .err').textContent = r; else if (!r) closeDlg(); });
