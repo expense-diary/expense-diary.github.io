@@ -272,5 +272,3 @@ h2:has(> .info) { display: flex; align-items: center; }
 }
 .viewall { width: 100%; margin-top: 10px; justify-content: center; } .owndates { display: flex; align-items: center; justify-content: center; gap: 9px; } .owndates svg:last-child { width: 17px; height: 17px; opacity: .7; }
 @media (max-width: 480px) { .segtip .seg span { padding-inline: 6px; } }
-.catfold + .catfold > .row { border-top: 1px solid var(--line); } .catfold > .row > svg:last-child { width: 16px; height: 16px; flex: none; margin-left: -4px; color: var(--mute); transition: transform .34s cubic-bezier(.22, 1, .36, 1); } .catfold.shut > .row > svg:last-child { transform: rotate(180deg); } .catfold .foldin { margin: 0; padding: 0; } .catfold .foldin .row { min-height: 48px; padding: 7px 24px 7px 14px; border-left: 2px solid var(--line); margin-left: 18px; width: auto; border-top: 0; } .catfold .foldin .row:last-child { margin-bottom: 10px; }
-@media (prefers-reduced-motion: reduce) { .catfold > .row > svg:last-child { transition: none; } }
