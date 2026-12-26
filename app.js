@@ -482,7 +482,7 @@ const views = {
   home() {
     const M = store.monthly(month), [mf, mt] = store.period('Monthly', month + '-01'), [wf, wt] = store.period('Weekly', now), all = store.range(mf, mt), spent = total(all), rows = newest(all);
     const fact = (k, v) => `<div><span>${k}</span><b>${fmt(v)}</b></div>`;
-    return [titled('Home'), slider(`<div class="homegrid"><section class="hero"><span class="mute">Left in ${date(mf, { month: 'long' })}${tip('left')}</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b>${M.amount ? '' : btn('Set amount', 'amount', `data-v="${esc(store.accounts[0].name)}"`, 'btn')}
+    return [titled('Home'), slider(`<div class="homegrid"><section class="hero"><span class="mute">Left in ${date(mf, { month: 'long' })}${tip('left')}</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b>${M.amount ? '' : btn('Set amount', 'amounts', '', 'btn')}
 <div class="facts">${fact('Total amount', M.amount)}${isNow() ? fact('This week', store.spent(wf, wt)) : ''}${fact(isNow() ? 'This month' : 'Spent', spent)}${isNow() ? '' : fact('Transactions', all.length)}</div></section>
 <section><div class="head"><div><h2>Accounts${tip('accounts')}</h2><p class="mute">Each month has its own amount.</p></div>${btn(icon('plus') + 'Account', 'account', '', 'chip')}</div>
 <div class="tiles slide" data-n="2" data-keep="home-accounts">${M.list.map(a => `<div class="tile"><button type="button" class="open" data-go="account/${esc(encodeURIComponent(a.name))}">${named(a)}<b class="${a.left < 0 ? 'over' : ''}">${minus(a.left)}</b><small>left of ${fmt(a.amount)}</small></button>${btn(icon('edit'), 'amount', `data-v="${esc(a.name)}" aria-label="Edit the amount in ${esc(a.name)} for ${mName(month)}" title="Edit amount"`, 'pen')}</div>`).join('')}</div></section></div>
@@ -535,7 +535,7 @@ ${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mu
       accounts: () => { const n = uses('account'); return card('Where your money is.', store.accounts.map(a => line('account', `data-v="${esc(a.name)}"`, face(a.icon, '#2a7f74'), a.name, n(a.name))).join(''), 'account'); },
       groups: () => { const n = uses('group'); return card('Who or what the expense was for.', store.groups.map(g => line('group', `data-v="${esc(g.name)}"`, `<span class="swatch" style="--c:${esc(g.color)}"></span>`, g.name, n(g.name))).join(''), 'group'); },
       categories: () => { const n = uses('category'); return card('The same list for every group.', store.data.Categories.map(c => line('category', `data-id="${esc(c.id)}"`, face(c.icon, c.color), c.name, n(c.name))).join(''), 'category'); },
-      notifications: () => card('Shown at the bottom right while the app is open.', `<div class="pills">${pill('checkbox', 'notify', 'notifyBudget', 'When 80% and all of the month’s amount is used', store.setting('notifyBudget') !== 'off', '', 'id="n-budget"')}${pill('checkbox', 'notify', 'notifyDaily', 'Evening reminder if nothing is added today (after 9 PM)', store.setting('notifyDaily') !== 'off', '', 'id="n-daily"')}</div>`),
+      notifications: () => card('Shown at the bottom right while the app is open.', `<div class="pills">${pill('checkbox', 'notify', 'notifyBudget', 'When 80% and all of the month’s amount is used', store.setting('notifyBudget') !== 'off', '', 'id="n-budget"')}${pill('checkbox', 'notify', 'notifyMonth', 'New month: set the amounts', store.setting('notifyMonth') !== 'off', '', 'id="n-month"')}${pill('checkbox', 'notify', 'notifyDaily', 'Evening reminder if nothing is added today (after 9 PM)', store.setting('notifyDaily') !== 'off', '', 'id="n-daily"')}</div>`),
       theme: () => card('Auto follows your phone or computer.', seg('theme', [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], store.setting('theme'))),
       icons: () => card('How category and account icons look.', `<div class="looks" role="radiogroup" aria-label="Icon style">${Object.entries(STYLES).map(([k, n]) => `<label><input type="radio" name="icons" id="s-icons-${k}" value="${k}" ${k === iconStyle() ? 'checked' : ''}><span><span class="show">${store.data.Categories.slice(0, 4).map(c => face(c.icon, c.color, k)).join('')}</span>${n}</span></label>`).join('')}</div>`),
       backup: () => card('A file with everything you have recorded. <a href="privacy.html">Privacy</a>', `<div class="chips">${btn('Download backup', 'backup', '', 'chip')}${btn('Restore from file', 'pickfile', '', 'chip')}</div>`),
@@ -550,7 +550,7 @@ function render() {
   const was = motion.before({ page, key: detail ? detail.k + '/' + encodeURIComponent(detail.v) : part && 'settings/' + part, month, span: page === 'detail' ? detail.span : by === 'Range' && page === 'summary' ? own.from + own.to : part === 'summary' ? zKey() : by });
   $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Expense Diary</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}><i class="ni">${icon(k)}</i>${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
 <main><header>${head}<button type="button" id="status" data-do="status"></button></header>${under}
-${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
+${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${page === 'home' ? leftBehind() : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
 <button type="button" class="fab" data-do="add" aria-label="Add expense">${icon('plus')}</button>`;
   paintStatus(); theme(); notices(); placeStrip();
   fitRows($('#app')); document.querySelectorAll('#app [data-keep]').forEach(s => { s.scrollLeft = kept.get(s.dataset.keep) || 0; });
@@ -780,6 +780,20 @@ ${was?.amount ? `<p class="mute">${full} had ${fmt(was.amount)}, and ${was.left 
   });
   $('#dlg [name=amount]').select();
 }
+// All accounts in one sheet, for a month that has no amounts yet.
+function amountsDialog(m = month) {
+  if (store.accounts.length < 2) { month = m; return amountDialog(store.accounts[0].name); }
+  const last = shiftMonth(m, -1), was = store.monthly(last).list, name = date(last + '-01', { month: 'long' });
+  open(`<h2>Amounts for ${mName(m)}${tip('amount')}</h2><div class="amts">${store.accounts.map((a, i) => `<label><span class="who">${named(a)}<small>${was[i].amount ? `${name} had ${fmt(was[i].amount)}` : ''}</small></span><input type="text" name="m${i}" value="${store.amountFor(m, a.name) || ''}" inputmode="decimal" placeholder="0" aria-label="Amount in ${esc(a.name)}"></label>`).join('')}</div>${acts('Save')}`, f => {
+    const l = store.accounts.map((a, i) => [a.name, f.get('m' + i).trim()]).map(([n, v]) => [n, v ? parseAmount(v) : 0]); if (l.some(([, v]) => Number.isNaN(v))) return 'Enter the amounts as numbers.';
+    const ops = l.filter(([n, v]) => v !== store.amountFor(m, n)).map(([n, v]) => store.amountOp(m, n, v)); if (!ops.length || change(ops)) toast('Saved');
+  }, null, 'sheet');
+}
+// Expenses written before signing in that were not moved into the account. “Keep apart” is remembered until there are more of them.
+function leftBehind() {
+  if (!signedIn()) return ''; const n = (d => d.Entries.length + d.Upcoming.length)(new Store('local').data); if (!n || LS.getItem('daily:apart') === String(n)) return '';
+  return `<div class="note"><span><b>${plural(n, 'expense is', 'expenses are')} only on this device.</b> ${n === 1 ? 'It was' : 'They were'} added before you signed in.</span><span class="chips">${btn('Move into my account', 'bringin', '', 'btn')}${btn('Keep apart', 'keepapart', `data-v="${n}"`, 'chip')}</span></div>`;
+}
 const cleanName = s => String(s).replace(/\|/g, ' ').trim();
 const iconPicker = v => `<fieldset><legend>Icon</legend><div class="icons ${iconStyle()}" style="--c:${esc(v.color || '#2a7f74')}">${[...new Set([v.icon, ...Object.keys(ICONS)])].map(i => `<label title="${esc(ICONS[i]?.[0] || i)}"><input type="radio" name="icon" value="${esc(i)}" aria-label="${esc(ICONS[i]?.[0] || i)}" ${i === v.icon ? 'checked' : ''}><span>${glyph(i)}</span></label>`).join('')}</div></fieldset>`;
 const nameField = v => field('Name', text('name', v.name, 'maxlength="40" autofocus'));
@@ -932,6 +946,8 @@ const act = {
   newin: d => { document.querySelectorAll('.popsheet:popover-open').forEach(p => p.hidePopover()); const v = ed; after = made => { if (made) v[d.v] = made; entryDialog(v); }; ({ category: categoryDialog, group: groupDialog, account: accountDialog })[d.v](); },
   delete: d => remove('Entries', d.id, 'Expense deleted'), rmcategory: d => remove('Categories', d.id, 'Category deleted. Its transactions are kept.'),
   rmaccount: d => removeNamed('Accounts', d.id, 'account'), rmgroup: d => removeNamed('Groups', d.id, 'group'),
+  amounts: () => amountsDialog(), newmonth: () => { month = now.slice(0, 7); if (page !== 'home') go('home'); else render(); amountsDialog(); },
+  bringin: () => { const l = new Store('local'); queueAll(store, l); l.clear(); LS.removeItem('daily:apart'); render(); later(); toast('Moved into your account'); }, keepapart: d => { LS.setItem('daily:apart', d.v); render(); },
   amount: d => amountDialog(d.v), account: d => accountDialog(d.v && store.accounts.find(a => a.name === d.v)), group: d => groupDialog(d.v && store.group(d.v)), category: d => categoryDialog(d.id && find('Categories', d.id)),
   month: d => { month = shiftMonth(month, +d.v); limit = 200; render(); }, year: d => { month = shiftMonth(month, 12 * d.v); limit = 200; render(); }, today: () => toMonth(now.slice(0, 7)),
   pickmonth: d => toMonth(d.v),
@@ -1034,6 +1050,9 @@ function notices() {
         step === 100 ? `You have spent ${rs(M.spent)} of ${rs(M.amount)}${M.left < 0 ? `, ${rs(-M.left)} over` : ''}.` : `${rs(M.left)} is left for the rest of the month.`, 'See summary', 'data-go="summary"']);
     }
   }
+  // A month that has begun without amounts, when the one before had them. Signed in, it waits for a sync in this month: they may be set on another device.
+  if (store.setting('notifyMonth') !== 'off' && !M.amount && store.monthly(shiftMonth(m, -1)).amount > 0 && !shown['m:' + m] && (!signedIn() || isoDate(new Date(store.p.lastSync)).startsWith(m)))
+    fresh.push(['m:' + m, 'today', `${date(m + '-01', { month: 'long' })} has begun`, 'Set how much you have for this month.', 'Set amounts', 'data-do="newmonth"']);
   if (store.setting('notifyDaily') !== 'off' && new Date().getHours() >= 21 && !store.range(now, now).length && !shown['d:' + now])
     fresh.push(['d:' + now, 'today', 'Today’s expenses', 'Nothing is recorded for today yet. Did you spend anything?', 'Add expense', 'data-do="add"']);
   for (const r of store.data.Repeats) {
