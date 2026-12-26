@@ -5,7 +5,7 @@ import { clockIn } from './clock.js';
 import * as motion from './motion.js';
 import { pdf, xlsx, clock12, daysName } from './report.js';
 import { HELP } from './help.js';
-import { Store, Google, sync, queueAll, readBackup, restore, parseAmount, today, isoDate, shiftDay, shiftMonth, daysBetween, newest, total, same, uid, COLORS, P } from './store.js';
+import { Store, Google, sync, queueAll, readBackup, restore, parseAmount, today, isoDate, shiftDay, shiftMonth, daysBetween, newest, total, cycle, same, uid, COLORS, P } from './store.js';
 
 const $ = s => document.querySelector(s), LS = localStorage;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -22,7 +22,7 @@ let now = today(), month = now.slice(0, 7), limit = 200, by = 'Month', own = nul
 // The address decides the page, so the phone's back button works: #home, #group/Home, #account/Main
 let page, detail, part = '';
 // The Settings page is a list of options; each opens a page of its own: #settings/accounts. [name, icon, help text, line beneath it (wide ones)]
-const PARTS = { google: ['Google account', 'sheet', 'sheets', () => signedIn() ? 'Signed in as ' + esc(store.email) : CONFIG.clientId ? 'Sign in to keep the same record on every device' : 'Not set up yet'], accounts: ['Accounts', 'purse', 'setaccounts'], groups: ['Groups', 'people', 'setgroups'], categories: ['Categories', 'shapes', 'setcats'], notifications: ['Notifications', 'bell', 'notify'], theme: ['Theme', 'moon', 'theme'], icons: ['Icon style', 'grid', 'look'], backup: ['Backup', 'file', 'backup', () => 'Download a copy of everything, or restore one'] };
+const PARTS = { summary: ['All spending summary', 'summary', 'allsum', () => 'Your spending statistics in one place'], google: ['Google account', 'sheet', 'sheets', () => signedIn() ? 'Signed in as ' + esc(store.email) : CONFIG.clientId ? 'Sign in to keep the same record on every device' : 'Not set up yet'], accounts: ['Accounts', 'purse', 'setaccounts'], groups: ['Groups', 'people', 'setgroups'], categories: ['Categories', 'shapes', 'setcats'], notifications: ['Notifications', 'bell', 'notify'], theme: ['Theme', 'moon', 'theme'], icons: ['Icon style', 'grid', 'look'], backup: ['Backup', 'file', 'backup', () => 'Download a copy of everything, or restore one'] };
 function route() {
   const [p, v] = location.hash.slice(1).split('/');
   if ((p === 'group' || p === 'account') && v) { page = 'detail'; detail = { k: p, v: decodeURIComponent(v), span: detail?.span || 'Month', cat: '' }; } else { page = PAGES[p] ? p : 'home'; detail = null; }
@@ -31,6 +31,7 @@ function route() {
 const blankX = () => ({ cats: [], kinds: [], min: 0, max: 0, title: '', note: '' }); // what the filter box chooses
 const blankF = () => ({ q: '', ...blankX(), accounts: [], groups: [], range: null });
 let F = blankF();
+const X = () => part === 'summary' ? Z.f : F; // what the filter box is filtering
 let status = '', statusErr = '', busy = false, again = false, timer, toastT;
 
 /* ---------- sign-in: full-page redirect, so no popup can be blocked ---------- */
@@ -292,7 +293,7 @@ function rangeHtml() {
   const r = pickR, m = r.m, [from, to] = store.period('Monthly', m + '-01'), days = [], used = new Set(store.range(from, to).map(x => x.date));
   for (let d = store.period('Weekly', from)[0]; d <= to || days.length % 7; d = shiftDay(d, 1)) days.push(d);
   const box = (k, label) => `<button type="button" class="rfield" data-do="rfield" data-v="${k}" aria-pressed="${r.pick === k}"><small>${label}</small>${r[k] ? dShort(r[k]) : `<span class="mute">${k === 'to' && r.from ? 'Same day' : 'Choose'}</span>`}</button>`;
-  return `<div class="rfields">${box('from', 'Start date')}${icon('right')}${box('to', 'End date')}</div>
+  return `${r.one ? '' : `<div class="rfields">${box('from', 'Start date')}${icon('right')}${box('to', 'End date')}</div>`}
 <div class="calhead">${btn(icon('left'), 'rmonth', 'data-v="-1" aria-label="Previous month"', 'ib')}<b>${mName(m)}</b>${btn(icon('right'), 'rmonth', 'data-v="1" aria-label="Next month"', 'ib')}</div>
 <div class="calgrid rdays">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<span class="wd">${w}</span>`).join('')}${days.map(d => d.slice(0, 7) !== m ? '<span></span>' : `<button type="button" data-do="rday" data-v="${d}" class="${d === now ? 'today' : ''} ${d > now ? 'later' : ''} ${r.from && r.to && d > r.from && d < r.to ? 'between' : ''}" aria-pressed="${d === r.from || d === r.to}" aria-label="${date(d, { weekday: 'long', day: 'numeric', month: 'long' })}${used.has(d) ? ', has expenses' : ''}">${+d.slice(8)}${used.has(d) ? '<i></i>' : ''}</button>`).join('')}</div>`;
 }
@@ -314,14 +315,15 @@ function filterDialog() {
   const cats = [...new Set([...store.data.Categories.map(c => c.name), ...store.data.Entries.map(r => r.category)])].filter(Boolean), top = topAmount();
   const tile = (v, label, face, on) => `<label class="cattile"><input type="checkbox" name="xcat" value="${esc(v)}" ${on ? 'checked' : ''}>${face}<span>${esc(label)}</span></label>`;
   open(`<div class="head"><h2>Filters</h2><button type="button" class="ib" data-do="close" aria-label="Close">${icon('x')}</button></div>
-<div class="tilerow" role="group" aria-label="Category">${tile('', 'All', `<span class="face allface">${icon('shapes')}</span>`, !F.cats.length)}${cats.map(c => { const i = store.category(c); return tile(c, i.name, face(i.icon, i.color), F.cats.includes(c)); }).join('')}</div>
-${top ? `<div class="amtrange" role="group" aria-label="Amount"><div class="rail"><i></i></div><input type="range" name="xmin" min="0" max="100" value="${F.min ? placeOf(F.min) : 0}" aria-label="Lowest amount"><input type="range" name="xmax" min="0" max="100" value="${F.max ? placeOf(F.max) : 100}" aria-label="Highest amount"><div class="ends2"><output></output><output></output></div></div>` : ''}
-<div class="pills kinds" role="group" aria-label="Kind of expense">${TYPES.map(([k, n]) => pill('checkbox', 'xkind', k, n, F.kinds.includes(k))).join('')}</div>
-<div class="pills equal slide" data-n="3" role="group" aria-label="Spent on" ${room(store.groups, 15.5, 32)}>${store.groups.map(g => pill('checkbox', 'xgroup', g.name, esc(g.name), F.groups.includes(g.name), g.color)).join('')}</div>
-${text('xtitle', F.title, 'maxlength="80" placeholder="Title contains…" aria-label="Title contains"')}${text('xnote', F.note, 'maxlength="80" placeholder="Notes contain…" aria-label="Notes contain"')}
+<div class="tilerow" role="group" aria-label="Category">${tile('', 'All', `<span class="face allface">${icon('shapes')}</span>`, !X().cats.length)}${cats.map(c => { const i = store.category(c); return tile(c, i.name, face(i.icon, i.color), X().cats.includes(c)); }).join('')}</div>
+${top ? `<div class="amtrange" role="group" aria-label="Amount"><div class="rail"><i></i></div><input type="range" name="xmin" min="0" max="100" value="${X().min ? placeOf(X().min) : 0}" aria-label="Lowest amount"><input type="range" name="xmax" min="0" max="100" value="${X().max ? placeOf(X().max) : 100}" aria-label="Highest amount"><div class="ends2"><output></output><output></output></div></div>` : ''}
+<div class="pills kinds" role="group" aria-label="Kind of expense">${TYPES.map(([k, n]) => pill('checkbox', 'xkind', k, n, X().kinds.includes(k))).join('')}</div>
+<div class="pills equal slide" data-n="3" role="group" aria-label="Spent on" ${room(store.groups, 15.5, 32)}>${store.groups.map(g => pill('checkbox', 'xgroup', g.name, esc(g.name), X().groups.includes(g.name), g.color)).join('')}</div>
+${part === 'summary' && store.accounts.length > 1 ? `<div class="pills equal slide" data-n="2" role="group" aria-label="Account" ${room(store.accounts, 15.5, 62)}>${store.accounts.map(a => pill('checkbox', 'xacc', a.name, named(a), X().accounts.includes(a.name))).join('')}</div>` : ''}
+${text('xtitle', X().title, 'maxlength="80" placeholder="Title contains…" aria-label="Title contains"')}${text('xnote', X().note, 'maxlength="80" placeholder="Notes contain…" aria-label="Notes contain"')}
 <div class="acts two2"><p class="err" role="alert"></p>${btn('Clear', 'clearx')}<button class="btn">Apply</button></div>`, f => {
     const lo = +(f.get('xmin') ?? 0), hi = +(f.get('xmax') ?? 100);
-    Object.assign(F, { cats: f.getAll('xcat').filter(Boolean), kinds: f.getAll('xkind'), groups: f.getAll('xgroup'), min: lo ? amountAt(lo) : 0, max: hi < 100 ? amountAt(hi) : 0, title: f.get('xtitle').trim(), note: f.get('xnote').trim() }); limit = 200;
+    Object.assign(X(), { cats: f.getAll('xcat').filter(Boolean), kinds: f.getAll('xkind'), groups: f.getAll('xgroup'), ...(part === 'summary' && { accounts: f.getAll('xacc') }), min: lo ? amountAt(lo) : 0, max: hi < 100 ? amountAt(hi) : 0, title: f.get('xtitle').trim(), note: f.get('xnote').trim() }); limit = 200;
     setTimeout(() => { render(); $('#f-btn')?.focus({ preventScroll: true }); });
   }, null, 'sheet');
   paintAmount(); $('#dlg .tilerow :checked').closest('label').scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -336,8 +338,8 @@ function paintAmount(moved) {
 // What is chosen, above the list. Pressing one takes it away.
 function filterChips() {
   const chip = (k, v, label) => `<button type="button" class="chip active" data-do="unfilter" data-k="${k}" data-v="${esc(v)}" aria-label="Remove this filter">${label}${icon('x')}</button>`;
-  return [...F.cats.map(c => chip('cats', c, named(store.category(c)))), ...F.kinds.map(k => chip('kinds', k, TYPES.find(t => t[0] === k)[1])),
-    F.min || F.max ? chip('amount', '', F.min && F.max ? `${rs(F.min)} – ${fmt(F.max)}` : F.min ? `${rs(F.min)} or more` : `Up to ${rs(F.max)}`) : '', F.title && chip('title', '', `Title: ${esc(F.title)}`), F.note && chip('note', '', `Notes: ${esc(F.note)}`)].filter(Boolean).join('');
+  return [...X().cats.map(c => chip('cats', c, named(store.category(c)))), ...X().kinds.map(k => chip('kinds', k, TYPES.find(t => t[0] === k)[1])), ...(part === 'summary' ? [...X().groups.map(g => chip('groups', g, dot(store.group(g).color) + esc(g))), ...X().accounts.map(a => chip('accounts', a, esc(a)))] : []),
+    X().min || X().max ? chip('amount', '', X().min && X().max ? `${rs(X().min)} – ${fmt(X().max)}` : X().min ? `${rs(X().min)} or more` : `Up to ${rs(X().max)}`) : '', X().title && chip('title', '', `Title: ${esc(X().title)}`), X().note && chip('note', '', `Notes: ${esc(X().note)}`)].filter(Boolean).join('');
 }
 // One line on the Summary page: more or less than the month or year before.
 function versusLine() {
@@ -360,6 +362,80 @@ function repeatList() {
   return `<section class="repeats fold ${folded('rep') ? 'shut' : ''}"><div class="head"><h2>Repeating monthly${tip('repeats')}</h2><span class="headend">${btn(icon('plus') + '<span class="newtxt">New</span>', 'newrepeat', 'aria-label="New repeating expense"', 'chip')}${foldBtn('rep', 'repeating expenses')}</span></div><div class="foldbody"><div class="foldin">
 ${l.length ? l.map(r => { const c = store.category(r.category), on = r.remind === 'Yes'; return `<div class="row rrow"><button type="button" class="rmain" data-do="repeat" data-id="${esc(r.id)}">${face(c.icon, c.color)}<span class="main">${esc(r.title || c.name)}<small>On the ${nth(r.day)} · next ${date(store.nextDue(r), { day: 'numeric', month: 'short' })}</small></span><span class="amt">${fmt(r.amount)}</span></button><button type="button" class="bell" data-do="bell" data-id="${esc(r.id)}" aria-pressed="${on}" aria-label="Remind me a day before ${esc(r.title || c.name)}" title="${on ? 'Reminder on' : 'Reminder off'}">${icon(on ? 'bell' : 'belloff')}</button></div>`; }).join('') : empty('Rent, fees or a subscription? Add it once and it is added by itself on its day every month.')}</div></div></section>`;
 }
+/* ---------- all spending summary: any period now, or the periods before it ---------- */
+const UNITS = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']], ZKEYS = ['kind', 'days', 'n', 'unit', 'start', 'from', 'to', 'count', 'sofar', 'avg'];
+const Z = { kind: 'days', days: 365, n: 1, unit: 'month', start: now.slice(0, 4) + '-01-01', from: month + '-01', to: now, count: 5, sofar: false, avg: false, ...JSON.parse(LS.getItem('daily:allsum') || '{}'), tab: 'now', pick: null, cat: '', f: blankF() };
+const saveZ = () => LS.setItem('daily:allsum', JSON.stringify(Object.fromEntries(ZKEYS.map(k => [k, Z[k]]))));
+const zKey = () => JSON.stringify([Z.tab, Z.kind, Z.days, Z.n, Z.unit, Z.start, Z.from, Z.to, Z.pick]);
+const dayMonth = (d, year) => date(d, { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) });
+const spanName = p => { const y = p.from.slice(0, 4) !== now.slice(0, 4) || p.to !== '9999' && p.to.slice(0, 4) !== now.slice(0, 4); return p.to === '9999' ? 'From ' + dayMonth(p.from, y) : p.from === p.to ? dayMonth(p.from, y) : `${dayMonth(p.from, y)} – ${dayMonth(p.to, y)}`; };
+const every = z => `${z.n} ${z.unit}${+z.n === 1 ? '' : 's'}`;
+const zSpan = () => Z.pick || (Z.kind === 'all' ? { from: '', to: '9999' } : Z.kind === 'cycle' ? cycle(Z, now) : Z.kind === 'days' ? { from: shiftDay(now, 1 - Z.days), to: now } : { from: Z.from, to: Z.to || '9999' });
+const zRows = (p = zSpan()) => store.search({ ...Z.f, from: p.from, to: p.to });
+const zIn = c => listed(zRows().filter(r => r.category === c));
+function allSummary() {
+  const hist = Z.tab === 'hist', p = zSpan(), chips = filterChips(), name = Z.pick ? spanName(Z.pick) : hist ? every(Z) : Z.kind === 'all' ? 'All time' : Z.kind === 'days' ? (+Z.days === 1 ? 'Today' : `Previous ${fmt(+Z.days)} days`) : spanName(p);
+  const head = `<div class="month plain">${btn(icon('back'), 'back', 'aria-label="Back"', 'ib')}<h1>Summary${tip('allsum')}</h1></div>${btn(icon('search'), 'zsearch', 'aria-label="Search"', 'ib')}<button type="button" class="ib dotted" id="f-btn" data-do="filters" aria-haspopup="dialog" aria-label="Filters${chips ? ', some are on' : ''}">${icon('filter')}${chips ? '<i></i>' : ''}</button>`;
+  const step = (n, label, off) => btn(icon(n > 0 ? 'left' : 'right'), 'zstep', `data-v="${n}" aria-label="${label}" ${off ? 'disabled' : ''}`, 'ib');
+  const top = `<div class="period one">${seg('ztab', [['now', icon('cal') + 'Current'], ['hist', icon('clock') + 'History']], Z.tab)}</div>
+<div class="perrow one ${Z.pick ? 'picked' : ''}">${Z.pick ? step(1, 'Earlier period') : ''}${btn(`${Z.pick ? '' : icon(hist || Z.kind === 'cycle' ? 'repeat' : 'cal')}<span>${name}</span>`, 'zperiod', 'id="z-per" aria-haspopup="dialog"', 'btn alt')}${Z.pick ? step(-1, 'Later period', cycle(Z, Z.pick.from, -1).from > now) + btn(icon('x'), 'zunpick', 'aria-label="Back to the usual period"', 'ib') : hist ? btn(icon('settings'), 'zoptions', 'aria-haspopup="dialog" aria-label="History options"', 'ib boxed') : ''}</div>
+${chips ? `<div class="chips on one">${chips}${btn('Clear all', 'zclear', '', 'link')}</div>` : ''}`;
+  return [head, top + (hist ? zHistory() : zNow(p))];
+}
+function zNow(p) {
+  const rows = zRows(p), spent = total(rows), sums = new Map(); for (const r of rows) { const s = sums.get(r.category) || [0, 0]; sums.set(r.category, [s[0] + r.amount, s[1] + 1]); }
+  if (Z.cat && !sums.has(Z.cat)) Z.cat = '';
+  const share = t => { const x = spent ? t / spent * 100 : 0; return (x > 0 && x < 1 ? '< 1' : Math.round(x)) + '% of total'; };
+  return `<section class="hero mid one"><span class="mute">Total spent</span><b>${rs(spent)}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></section>
+${rows.length ? `<section class="catlist one ${Z.cat ? 'only' : ''}"><div class="catx"><div>${btn(icon('x'), 'zcat', 'data-v="" aria-label="Show all categories"', 'ib')}</div></div>${[...sums].sort((a, b) => b[1][0] - a[1][0]).map(([n, [t, c]]) => { const i = store.category(n), on = n === Z.cat; return `<div class="catrow ${on ? 'on' : ''}"><div><button type="button" class="row" data-do="zcat" data-v="${esc(n)}" aria-expanded="${on}">${face(i.icon, i.color)}<span class="main">${esc(i.name)}<small>${share(t)}</small></span><span class="amt">${fmt(t)}<small>${plural(c, 'transaction', 'transactions')}</small></span></button></div></div>`; }).join('')}<div class="catin"><div>${Z.cat ? zIn(Z.cat) : ''}</div></div>${btn('View all transactions', 'zall', '', 'btn alt viewall')}</section>` : `<section class="one">${empty('No expenses in this period.')}</section>`}`;
+}
+function zHistory() {
+  const l = Array.from({ length: Z.count }, (_, i) => { const p = cycle(Z, now, i), rows = zRows(p); return { p, i, n: rows.length, sum: total(rows), far: Z.sofar && total(zRows({ from: '', to: p.to })) }; });
+  return `${Z.avg ? `<section class="hero mid one"><span class="mute">Average for ${every(Z)}</span><b>${rs(Math.round(l.reduce((t, x) => t + x.sum, 0) / l.length))}</b><span class="mute">over the ${l.length} shown</span></section>` : ''}<div class="hcards one">${l.map(({ p, i, n, sum, far }) => `<button type="button" class="hcard" data-do="zpick" data-from="${p.from}" data-to="${p.to}" ${Z.pick?.from === p.from ? 'aria-current="true"' : ''}><span class="main"><b>${i ? date(p.from, { day: 'numeric', month: 'long', ...(p.from.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }) }) : 'Current period'}</b><small>${spanName(p)}</small></span><span class="amt">${rs(Z.sofar ? far : sum)}<small>${Z.sofar ? 'in total so far' : plural(n, 'transaction', 'transactions')}</small></span></button>`).join('')}</div>${Z.count < 60 ? `<div class="morerow one">${btn(icon('clock') + 'View more', 'zmore', '', 'chip')}</div>` : ''}`;
+}
+// A category pressed in the list: the others fold away and its expenses open beneath it. Pressed again, everything comes back.
+function zOpen(name) {
+  const list = $('.catlist'), was = Z.cat; if (!list) return; Z.cat = name === was ? '' : name;
+  if (Z.cat) { limit = 200; $('.catin > div').innerHTML = zIn(Z.cat); list.offsetHeight; }
+  list.querySelectorAll('.catrow').forEach(r => { const b = r.querySelector('button'), on = !!Z.cat && b.dataset.v === Z.cat; r.classList.toggle('on', on); b.setAttribute('aria-expanded', on); });
+  const top = list.getBoundingClientRect().top + scrollY - (Z.pick ? 124 : 72); list.classList.toggle('only', !!Z.cat); if (scrollY > top) glide(top);
+}
+function glide(y) {
+  const a = scrollY, t0 = performance.now(); let done = calm(); if (done) return scrollTo(0, y); const stop = () => { done = true; }; addEventListener('touchstart', stop, { once: true, passive: true }); addEventListener('wheel', stop, { once: true, passive: true });
+  const step = t => { if (done) return; const p = Math.min(1, Math.max(0, (t - t0) / 380)); scrollTo(0, a + (y - a) * (1 - (1 - p) ** 4)); if (p < 1) requestAnimationFrame(step); else done = true; };
+  requestAnimationFrame(step); setTimeout(() => { if (!done) { done = true; scrollTo(0, y); } }, 460);
+}
+/* the sheet that chooses the period */
+let zd = null;
+const zCurrent = () => +zd.n > 0 ? 'Current period: ' + spanName(cycle(zd, now)) : '';
+function periodHtml() {
+  const card = (k, i, title, body) => `<div class="pcard ${zd.kind === k ? 'on' : ''}" data-do="pkind" data-v="${k}"><button type="button" class="ptitle" data-do="pkind" data-v="${k}" aria-pressed="${zd.kind === k}">${icon(i)}${title}</button>${body}</div>`;
+  const num = (name, v, label) => `<input type="text" class="pnum" name="${name}" value="${v}" inputmode="numeric" maxlength="4" aria-label="${label}">`, day = (k, v) => `<button type="button" class="pday" data-do="pdate" data-v="${k}">${v ? dShort(v) : 'No end'}</button>`;
+  return `<h2>Select period</h2>${zd.only ? '' : card('all', 'grid', 'All time', '')}
+${card('cycle', 'repeat', 'Cycle', `<div class="pline">Every ${num('pn', zd.n, 'How many')}</div>${seg('punit', UNITS, zd.unit)}<div class="pline">beginning ${day('start', zd.start)}</div><p class="mute pcur">${zCurrent()}</p>`)}
+${zd.only ? '' : card('days', 'clock', 'Past days', `<div class="pline">Previous ${num('pdays', zd.days, 'Days')} days</div>`) + card('range', 'cal', 'Date range', `<div class="pline">${day('range', zd.from)}${icon('right')}${day('range', zd.to)}${zd.to ? btn(icon('x'), 'pnoend', 'aria-label="No end date"', 'ib') : ''}</div>`)}
+<div class="acts two2"><p class="err" role="alert"></p>${btn('Cancel', 'close')}<button class="btn">Apply</button></div>`;
+}
+function periodDialog() {
+  zd = { ...Object.fromEntries(ZKEYS.map(k => [k, Z[k]])), only: Z.tab === 'hist' && !Z.pick }; if (zd.only) zd.kind = 'cycle';
+  open(`<div id="pbox">${periodHtml()}</div>`, () => {
+    if (zd.kind === 'cycle' && !(zd.n >= 1)) return 'Enter how often a new period begins.'; if (zd.kind === 'days' && !(zd.days >= 1)) return 'Enter the number of days.';
+    const { n, unit, start, days, from, to } = zd; Object.assign(Z, n >= 1 && { n, unit, start }, days >= 1 && { days }, { from, to }, !zd.only && { kind: zd.kind }, { pick: null, cat: '' }); saveZ(); render();
+  }, null, 'sheet');
+}
+// Another content for the same sheet; its height follows smoothly.
+function morph(html) {
+  const b = $('#pbox'), h = b.offsetHeight; b.innerHTML = html; if (calm()) return;
+  b.animate([{ height: h + 'px' }, { height: b.offsetHeight + 'px' }], { duration: 380, easing: EASE }); [...b.children].forEach(x => x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease' }));
+}
+function historyDialog() {
+  open(`<h2>Period history</h2><div class="orow"><span>Totals</span>${seg('ztotals', [['', 'Per period'], ['1', 'All so far']], Z.sofar ? '1' : '')}</div>
+<label class="orow"><span>Show the average</span><input type="checkbox" class="switch" name="zavg" ${Z.avg ? 'checked' : ''}></label>
+<div class="orow"><span>Periods shown</span><span class="stepper">${btn('−', 'zcount', 'data-v="-1" aria-label="One less"', 'ib boxed')}<output>${Z.count}</output>${btn(icon('plus'), 'zcount', 'data-v="1" aria-label="One more"', 'ib boxed')}</span></div><div class="acts"><button class="btn">Done</button></div>`, () => {}, null, 'sheet');
+}
+// The same period and filters as a list on the Transactions page
+function zList() { const p = zSpan(); F = { ...Z.f, range: !p.from ? { all: true } : { from: p.from, to: p.to === '9999' ? [allDays().to, now, p.from].sort().at(-1) : p.to } }; go('transactions'); }
+
 /* ---------- pages: each gives [header, body] ---------- */
 const views = {
   home() {
@@ -409,6 +485,7 @@ ${yr ? `<section><h2>Month by month${tip('table')}</h2><p class="mute">Press a m
 ${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${rows.length ? listed(rows) : empty(cu ? 'No expenses on these dates.' : 'No expenses in this month.')}</section>`}`];
   },
   settings() {
+    if (part === 'summary') return allSummary();
     if (!part) return ['<div class="month plain"><h1>Settings</h1></div>', `<div class="options">${Object.entries(PARTS).map(([k, [name, i, , line]]) => `<button type="button" class="option ${line ? 'wide' : ''}" data-go="settings/${k}">${icon(i)}<span>${name}${line ? `<small>${line()}</small>` : ''}</span></button>`).join('')}</div>`];
     const [name, , help] = PARTS[part], card = (note, body, act) => `<section>${note || act ? `<div class="head"><p class="mute">${note}</p>${act ? btn(icon('plus') + 'Add', act, '', 'chip') : ''}</div>` : ''}${body}</section>`;
     const uses = k => { const n = new Map(); for (const r of store.data.Entries) n.set(r[k], (n.get(r[k]) || 0) + 1); return x => plural(n.get(x) || 0, 'transaction', 'transactions'); };
@@ -430,7 +507,7 @@ function render() {
   const a = document.activeElement, id = a?.closest('#app') && a.id, pos = id && a.matches('input[type=text]') ? [a.selectionStart, a.selectionEnd] : null, [head, body] = views[page]();
   const row = strip && $('.mstrip'); if (row) { const i = getComputedStyle(row.querySelector('.mbar')); strip.x = row.scrollLeft; strip.l = parseFloat(i.left); strip.w = parseFloat(i.width); }
   const kept = new Map([...document.querySelectorAll('#app [data-keep]')].map(s => [s.dataset.keep, s.scrollLeft]));
-  const was = motion.before({ page, key: detail ? detail.k + '/' + encodeURIComponent(detail.v) : part && 'settings/' + part, month, span: page === 'detail' ? detail.span : by === 'Range' ? own.from + own.to : by });
+  const was = motion.before({ page, key: detail ? detail.k + '/' + encodeURIComponent(detail.v) : part && 'settings/' + part, month, span: page === 'detail' ? detail.span : by === 'Range' && page === 'summary' ? own.from + own.to : part === 'summary' ? zKey() : by });
   $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Expense Diary</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}><i class="ni">${icon(k)}</i>${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
 <main><header>${head}<button type="button" id="status" data-do="status"></button></header>
 ${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
@@ -448,7 +525,7 @@ let onSave, ed = null, after = null;
 function open(html, save, state = null, look = '') {
   const d = $('#dlg'); onSave = save; ed = state; d.className = state ? 'full' : look; // an expense fills the screen; smaller windows stay in the middle
   d.innerHTML = `<form autocomplete="off" novalidate>${html}</form>`;
-  if (!d.open) { d.showModal(); if (state) motion.grow(d); } d.querySelectorAll('textarea').forEach(grow); if (ed) paintSum(); fitRows(d); d.querySelectorAll('.slide :checked').forEach(x => reveal(x)); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
+  motion.settled(d); if (!d.open) { d.showModal(); if (state) motion.grow(d); } d.querySelectorAll('textarea').forEach(grow); if (ed) paintSum(); fitRows(d); d.querySelectorAll('.slide :checked').forEach(x => reveal(x)); d.scrollTop = 0; d.querySelector('[autofocus]')?.focus();
 }
 // A note starts as one line and gets taller as the text needs more lines. The box's borders are added to the text's height.
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + 'px';
@@ -819,14 +896,21 @@ const act = {
   month: d => { month = shiftMonth(month, +d.v); limit = 200; render(); }, year: d => { month = shiftMonth(month, 12 * d.v); limit = 200; render(); }, today: () => toMonth(now.slice(0, 7)),
   pickmonth: d => toMonth(d.v),
   openmonth: d => { month = d.v; by = 'Month'; limit = 200; render(); scrollTo(0, 0); }, opengroup: d => { if (by === 'Range') { F = { ...blankF(), groups: [d.v], range: own }; return go('transactions'); } go('group/' + encodeURIComponent(d.v)); detail.span = by; render(); }, cat: d => { detail.cat = detail.cat === d.v ? '' : d.v; render(); },
-  seeall: () => { F = blankF(); go('transactions'); }, showcat: d => { F = { ...blankF(), cats: [d.v], ...(page === 'summary' && by === 'Range' && { range: own }) }; go('transactions'); }, clear: () => { F = blankF(); render(); }, filters: () => filterDialog(), clearx: () => { Object.assign(F, blankX(), { groups: [] }); limit = 200; closeDlg(); render(); $('#f-btn')?.focus({ preventScroll: true }); }, torepeats: () => { if (folded('rep')) $('#fold-rep').click(); $('.repeats:not(.upcoming)').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+  seeall: () => { F = blankF(); go('transactions'); }, showcat: d => { F = { ...blankF(), cats: [d.v], ...(page === 'summary' && by === 'Range' && { range: own }) }; go('transactions'); }, clear: () => { F = blankF(); render(); }, filters: () => filterDialog(), clearx: () => { Object.assign(X(), blankX(), { groups: [] }, part === 'summary' && { accounts: [] }); limit = 200; closeDlg(); render(); $('#f-btn')?.focus({ preventScroll: true }); }, torepeats: () => { if (folded('rep')) $('#fold-rep').click(); $('.repeats:not(.upcoming)').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
   fold: (d, b) => { const shut = b.closest('.fold').classList.toggle('shut'); LS.setItem('daily:fold' + (d.v && ':' + d.v), shut ? '1' : ''); b.setAttribute('aria-expanded', !shut); b.title = `${shut ? 'Show' : 'Hide'} ${d.what}`; },
+  zperiod: () => periodDialog(), zoptions: () => historyDialog(), zall: () => zList(), zsearch: () => { zList(); $('#f-q')?.focus(); }, zclear: () => { Z.f = blankF(); render(); }, zcat: d => zOpen(d.v || Z.cat),
+  zpick: d => { Z.pick = { from: d.from, to: d.to }; Z.tab = 'now'; Z.cat = ''; limit = 200; render(); glide(0); }, zunpick: () => { Z.pick = null; Z.cat = ''; render(); }, zstep: d => { Z.pick = cycle(Z, Z.pick.from, +d.v); render(); },
+  zmore: () => { Z.count = Math.min(60, Z.count + 5); saveZ(); render(); }, zcount: d => { Z.count = Math.max(1, Math.min(60, Z.count + +d.v)); saveZ(); $('#dlg output').textContent = Z.count; render(); },
+  pkind: d => { zd.kind = d.v; document.querySelectorAll('.pcard').forEach(c => { const on = c.dataset.v === d.v; c.classList.toggle('on', on); c.querySelector('.ptitle').setAttribute('aria-pressed', on); }); },
+  pdate: d => { const one = d.v === 'start'; zd.kind = one ? 'cycle' : 'range'; pickR = one ? { one, from: zd.start, to: zd.start, m: zd.start.slice(0, 7) } : { from: zd.from, to: zd.to, pick: 'from', m: zd.from.slice(0, 7) };
+    morph(`<h2>${one ? 'Beginning' : 'Date range'}</h2><div id="rangebox">${rangeHtml()}</div><div class="acts two2"><p class="err" role="alert"></p>${btn('Back', 'pmain')}${btn('OK', 'pdone', 'id="rok"', 'btn')}</div>`); },
+  pmain: () => morph(periodHtml()), pdone: () => { if (pickR.one) zd.start = pickR.from; else { zd.from = pickR.from; zd.to = pickR.to || pickR.from; } morph(periodHtml()); }, pnoend: () => { zd.to = ''; zd.kind = 'range'; morph(periodHtml()); },
   range: () => rangeDialog(), unrange: () => { setRange(null); $('#r-btn')?.focus(); }, rall: () => { const mine = pickR.report; closeDlg(); mine ? setOwn(allDays()) : setRange({ all: true }); }, owndates: () => rangeDialog(true),
   rfield: d => { pickR.pick = d.v; if (pickR[d.v]) pickR.m = pickR[d.v].slice(0, 7); paintRange(`[data-do=rfield][data-v=${d.v}]`); },
   rmonth: d => { pickR.m = shiftMonth(pickR.m, +d.v); paintRange(`[data-do=rmonth][data-v="${d.v}"]`); },
   // The first press is the start, the next one the end. An end before the start becomes the new start.
-  rday: d => { const r = pickR; if (r.pick === 'from' || d.v < r.from) { r.from = d.v; if (r.to < d.v) r.to = ''; } else r.to = d.v; r.pick = 'to'; paintRange(`[data-do=rday][data-v="${d.v}"]`); },
-  unfilter: d => { if (d.k === 'cats' || d.k === 'kinds') F[d.k] = F[d.k].filter(x => x !== d.v); else if (d.k === 'amount') F.min = F.max = 0; else F[d.k] = ''; limit = 200; render(); $('#f-btn')?.focus(); }, more: () => { limit += 200; render(); },
+  rday: d => { const r = pickR; if (r.one) r.from = r.to = d.v; else if (r.pick === 'from' || d.v < r.from) { r.from = d.v; if (r.to < d.v) r.to = ''; } else r.to = d.v; r.pick = 'to'; paintRange(`[data-do=rday][data-v="${d.v}"]`); },
+  unfilter: d => { if (Array.isArray(X()[d.k])) X()[d.k] = X()[d.k].filter(x => x !== d.v); else if (d.k === 'amount') X().min = X().max = 0; else X()[d.k] = ''; limit = 200; render(); $('#f-btn')?.focus(); }, more: () => { limit += 200; render(); },
   back: () => { if (history.state?.inApp) history.back(); else go(part ? 'settings' : 'home'); },
   close: () => leave(), asked: d => { const a = $('#ask'); a.close(); if (d.v) a.go(); }, signin: () => signIn('choose'), signout: signOut,
   status: () => !signedIn() ? signIn('choose') : !ready() ? signIn('hint') : runSync(),
@@ -835,7 +919,7 @@ const act = {
   pdf: () => download(pdf(store.data, period()), 'pdf', 'application/pdf'), xlsx: () => download(xlsx(store.data, period()), 'xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
   pickfile: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && restoreDialog(i.files[0]); i.click(); },
 };
-function show(y = 0) { route(); limit = 200; place = y; render(); }
+function show(y = 0) { route(); limit = 200; Z.cat = ''; place = y; render(); }
 let place = null; const places = new Map(); history.scrollRestoration = 'manual'; // where each page was left
 function go(p) { places.set(location.hash, scrollY); history.pushState({ inApp: true }, '', '#' + p); show(); }
 addEventListener('popstate', () => { after = null; if ($('#dlg').open) closeDlg(); show(places.get(location.hash) || 0); });
@@ -851,6 +935,7 @@ $('#dlg').addEventListener('cancel', e => { if (e.target !== $('#dlg')) return; 
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f === 'q') { F.q = t.value; limit = 200; return render(); }
+  if (t.name === 'pn' || t.name === 'pdays') { t.value = t.value.replace(/\D/g, ''); zd[t.name === 'pn' ? 'n' : 'days'] = +t.value; act.pkind({ v: t.name === 'pn' ? 'cycle' : 'days' }); $('.pcur').textContent = zCurrent(); return; }
   if (t.name === 'xmin' || t.name === 'xmax') paintAmount(t);
   if (t.name === 'steptitle') return stepTitle(t.value);
   if (t.name === 'stepgroup') { ed.group = t.value; const r = [...document.querySelectorAll('#dlg [name=group]')].find(x => x.value === t.value); if (r) { r.checked = true; reveal(r); } reveal(t, true); return; }
@@ -869,6 +954,10 @@ document.addEventListener('change', e => {
   if (d.tick) { F[d.tick] = t.checked ? [...F[d.tick], t.value] : F[d.tick].filter(x => x !== t.value); limit = 200; render(); return reveal(document.getElementById(t.id), true); }
   // “All” stands for no category in particular, so it and the others switch each other off.
   if (t.name === 'xcat') { const l = [...document.querySelectorAll('#dlg [name=xcat]')]; if (!t.value) l.forEach(x => { x.checked = !x.value; }); else l[0].checked = !l.slice(1).some(x => x.checked); }
+  if (t.name === 'ztab') { Z.tab = t.value; Z.cat = ''; return render(); }
+  if (t.name === 'punit') { zd.unit = t.value; $('.pcur').textContent = zCurrent(); return; }
+  if (t.name === 'ztotals') { Z.sofar = !!t.value; saveZ(); return render(); }
+  if (t.name === 'zavg') { Z.avg = t.checked; saveZ(); return render(); }
   if (t.name === 'span') { detail.span = t.value; detail.cat = ''; render(); }
   if (t.name === 'by') { if (t.value === 'Range' && !own) { render(); return rangeDialog(true); } by = t.value; limit = 200; render(); }
   if (t.name === 'icons') change([store.settingOp('look', t.value === 'color' ? '' : t.value)]);

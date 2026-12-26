@@ -1,5 +1,5 @@
 // Network first so updates arrive at once; the cached copy is used offline.
-const C = 'daily-58';
+const C = 'daily-59';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'icons.js', 'art.js', 'clock.js', 'motion.js', 'report.js', 'help.js', 'config.js', 'manifest.webmanifest', 'icons/192.png', 'icons/512.png'];
 const full = p => new URL(p, self.location).href;
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

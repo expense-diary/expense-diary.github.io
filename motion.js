@@ -19,6 +19,7 @@ const onScreen = r => r && r.width && r.bottom > 0 && r.top < innerHeight;
 /* ---------- the expense window grows out of the row or the + and goes back into it ---------- */
 let from = null;
 const mine = d => d.getAnimations().filter(a => a.id === 'grow');
+export const settled = d => mine(d).forEach(a => a.cancel()); // the last window's way out must not hold the next one
 export function grow(d) {
   mine(d).forEach(a => a.cancel()); from = null; if (still()) return;
   const r = pressed?.rect;

@@ -46,6 +46,14 @@ export const today = () => isoDate(new Date());
 const at = s => new Date(s + 'T12:00');
 export const shiftDay = (s, n) => { const d = at(s); d.setDate(d.getDate() + n); return isoDate(d); };
 export const shiftMonth = (m, n) => { const [y, k] = m.split('-').map(Number); return isoDate(new Date(y, k - 1 + n, 1)).slice(0, 7); };
+// The period that holds `day` when a new one begins every `n` units from `start`; `back` periods earlier.
+export function cycle({ n, unit, start }, day, back = 0) {
+  const months = unit === 'month' ? +n : unit === 'year' ? 12 * n : 0, len = unit === 'week' ? 7 * n : +n;
+  const first = k => { if (!months) return shiftDay(start, k * len); const m = shiftMonth(start.slice(0, 7), k * months), [y, x] = m.split('-').map(Number); return m + '-' + String(Math.min(+start.slice(8), new Date(y, x, 0).getDate())).padStart(2, '0'); };
+  let k = months ? Math.floor(((day.slice(0, 4) - start.slice(0, 4)) * 12 + (day.slice(5, 7) - start.slice(5, 7))) / months) : Math.floor(daysBetween(start, day) / len);
+  while (first(k) > day) k--; while (first(k + 1) <= day) k++;
+  k -= back; return { from: first(k), to: shiftDay(first(k + 1), -1) };
+}
 export const daysBetween = (a, b) => Math.round((at(b) - at(a)) / 864e5);
 const cents = n => Math.round(n * 100) / 100;
 export const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
