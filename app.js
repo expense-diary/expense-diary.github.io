@@ -5,9 +5,10 @@ import { clockIn } from './clock.js';
 import * as motion from './motion.js';
 import { pdf, xlsx, clock12, daysName } from './report.js';
 import { HELP } from './help.js';
+import { Phone, LS, facts, base64 } from './phone.js';
 import { Store, Google, sync, queueAll, readBackup, restore, parseAmount, today, isoDate, shiftDay, shiftMonth, daysBetween, newest, total, cycle, monthsOf, same, uid, COLORS, P } from './store.js';
 
-const $ = s => document.querySelector(s), LS = localStorage;
+const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const fmt = n => (n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }), rs = n => (n < 0 ? '−' : '') + 'Rs ' + fmt(Math.abs(n));
 const date = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-GB', o);
@@ -36,22 +37,29 @@ let status = '', statusErr = '', busy = false, again = false, timer, toastT;
 
 /* ---------- sign-in: full-page redirect, so no popup can be blocked ---------- */
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const AUTH = Phone ? LS : sessionStorage; // the phone may close the app while its browser is open
 const here = location.origin + location.pathname.replace(/index\.html$/, '');
 const token = () => { const t = JSON.parse(LS.getItem('daily:token') || 'null'); return t && t.exp > Date.now() + 60e3 ? t : null; };
 function signIn(mode) {
   if (!CONFIG.clientId) return toast('Google sign-in is not set up yet. Your entries are saved on this device.');
-  const state = crypto.randomUUID();
-  sessionStorage.setItem('daily:auth', JSON.stringify({ state, mode }));
+  const state = (Phone ? 'app.' : '') + crypto.randomUUID();
+  AUTH.setItem('daily:auth', JSON.stringify({ state, mode }));
   const q = new URLSearchParams({ client_id: CONFIG.clientId, redirect_uri: here, response_type: 'token', scope: SCOPE, state });
   if (mode === 'choose') q.set('prompt', 'select_account'); else q.set('login_hint', store.email);
   if (mode === 'silent') q.set('prompt', 'none');
   location.href = (CONFIG.authUrl || 'https://accounts.google.com/o/oauth2/v2/auth') + '?' + q;
 }
-async function finishSignIn() {
-  if (!/(^#|&)(access_token|error)=/.test(location.hash)) return;
-  const q = new URLSearchParams(location.hash.slice(1)), saved = JSON.parse(sessionStorage.getItem('daily:auth') || 'null');
-  sessionStorage.removeItem('daily:auth');
-  history.replaceState(null, '', here);
+async function finishSignIn(hash = location.hash) {
+  if (!/(^#|&)(access_token|error)=/.test(hash)) return;
+  const q = new URLSearchParams(hash.replace(/^#/, ''));
+  if (!Phone && q.get('state')?.startsWith('app.')) { // the Android app asked: only its own package can receive this
+    const to = `intent://signin?${q}#Intent;scheme=expensediary;package=app.expensediary.mobile;end`; history.replaceState(null, '', here);
+    document.body.innerHTML = '<main><section><h1>Signed in</h1><p style="margin:12px 0 18px">Go back to the Expense Diary app to finish.</p><a class="btn" style="display:inline-block;text-decoration:none">Open Expense Diary</a></section></main>';
+    $('a.btn').href = to; location.href = to; return new Promise(() => {});
+  }
+  const saved = JSON.parse(AUTH.getItem('daily:auth') || 'null');
+  AUTH.removeItem('daily:auth');
+  if (hash === location.hash) history.replaceState(null, '', here);
   if (!saved || q.get('state') !== saved.state) return;
   if (!q.get('access_token')) { if (saved.mode !== 'silent') toast('Sign-in was cancelled.'); return; }
   if (!(q.get('scope') || '').split(' ').includes(SCOPE)) return toast('Google Drive permission was not allowed. Sign in again and tick it.');
@@ -535,7 +543,7 @@ ${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mu
       accounts: () => { const n = uses('account'); return card('Where your money is.', store.accounts.map(a => line('account', `data-v="${esc(a.name)}"`, face(a.icon, '#2a7f74'), a.name, n(a.name))).join(''), 'account'); },
       groups: () => { const n = uses('group'); return card('Who or what the expense was for.', store.groups.map(g => line('group', `data-v="${esc(g.name)}"`, `<span class="swatch" style="--c:${esc(g.color)}"></span>`, g.name, n(g.name))).join(''), 'group'); },
       categories: () => { const n = uses('category'); return card('The same list for every group.', store.data.Categories.map(c => line('category', `data-id="${esc(c.id)}"`, face(c.icon, c.color), c.name, n(c.name))).join(''), 'category'); },
-      notifications: () => card('Shown at the bottom right while the app is open.', `<div class="pills">${pill('checkbox', 'notify', 'notifyBudget', 'When 80% and all of the month’s amount is used', store.setting('notifyBudget') !== 'off', '', 'id="n-budget"')}${pill('checkbox', 'notify', 'notifyMonth', 'New month: set the amounts', store.setting('notifyMonth') !== 'off', '', 'id="n-month"')}${pill('checkbox', 'notify', 'notifyDaily', 'Evening reminder if nothing is added today (after 9 PM)', store.setting('notifyDaily') !== 'off', '', 'id="n-daily"')}</div>`),
+      notifications: () => card(Phone ? 'Shown in the app, and by your phone while the app is closed.' : 'Shown at the bottom right while the app is open.', `${Phone && !Phone.notifyOk() ? `<div class="chips" style="margin-bottom:14px">${btn('Turn on phone notifications', 'phonenotify', '', 'btn')}</div>` : ''}<div class="pills">${pill('checkbox', 'notify', 'notifyBudget', 'When 80% and all of the month’s amount is used', store.setting('notifyBudget') !== 'off', '', 'id="n-budget"')}${pill('checkbox', 'notify', 'notifyMonth', 'New month: set the amounts', store.setting('notifyMonth') !== 'off', '', 'id="n-month"')}${pill('checkbox', 'notify', 'notifyDaily', 'Evening reminder if nothing is added today (after 9 PM)', store.setting('notifyDaily') !== 'off', '', 'id="n-daily"')}</div>`),
       theme: () => card('Auto follows your phone or computer.', seg('theme', [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], store.setting('theme'))),
       icons: () => card('How category and account icons look.', `<div class="looks" role="radiogroup" aria-label="Icon style">${Object.entries(STYLES).map(([k, n]) => `<label><input type="radio" name="icons" id="s-icons-${k}" value="${k}" ${k === iconStyle() ? 'checked' : ''}><span><span class="show">${store.data.Categories.slice(0, 4).map(c => face(c.icon, c.color, k)).join('')}</span>${n}</span></label>`).join('')}</div>`),
       backup: () => card('A file with everything you have recorded. <a href="privacy.html">Privacy</a>', `<div class="chips">${btn('Download backup', 'backup', '', 'chip')}${btn('Restore from file', 'pickfile', '', 'chip')}</div>`),
@@ -552,7 +560,7 @@ function render() {
 <main><header>${head}<button type="button" id="status" data-do="status"></button></header>${under}
 ${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${page === 'home' ? leftBehind() : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
 <button type="button" class="fab" data-do="add" aria-label="Add expense">${icon('plus')}</button>`;
-  paintStatus(); theme(); notices(); placeStrip();
+  paintStatus(); theme(); tell(); notices(); placeStrip();
   fitRows($('#app')); document.querySelectorAll('#app [data-keep]').forEach(s => { s.scrollLeft = kept.get(s.dataset.keep) || 0; });
   const e = id && document.getElementById(id); if (e) { e.focus({ preventScroll: true }); if (pos) e.setSelectionRange(...pos); }
   if (place !== null) { scrollTo(0, place); place = null; }
@@ -854,15 +862,15 @@ function categoryDialog(c) {
 }
 // The month or year shown on the Summary page, and a file for it.
 const period = () => by === 'Range' ? own : by === 'Year' ? { y: month.slice(0, 4) } : { m: month };
+function saveFile(name, bytes, type) {
+  if (Phone) return Phone.save(name, type, base64(bytes));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
+}
 function download(bytes, ext, type) {
-  const name = `Expense Diary - ${by === 'Range' ? daysName(own) : by === 'Year' ? month.slice(0, 4) : mName(month)}.${ext}`, a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast(`${name} downloaded`);
+  const name = `Expense Diary - ${by === 'Range' ? daysName(own) : by === 'Year' ? month.slice(0, 4) : mName(month)}.${ext}`;
+  toast(saveFile(name, bytes, type) ? `${name} ${Phone ? 'saved in Downloads' : 'downloaded'}` : 'Not saved: the phone’s storage is full or blocked.');
 }
-function saveCopy(name) {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(store.data, null, 1)], { type: 'application/json' }));
-  a.download = `${name}-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
+const saveCopy = name => saveFile(`${name}-${today()}.json`, new TextEncoder().encode(JSON.stringify(store.data, null, 1)), 'application/json');
 async function restoreDialog(file) {
   const b = readBackup(await file.text());
   if (!b) return toast('That is not an Expense Diary backup file.');
@@ -870,7 +878,7 @@ async function restoreDialog(file) {
   open(`<h2>Restore this backup?</h2><p>${plural(l.length, 'transaction', 'transactions')}${l.length ? `, from ${d(l.at(-1))} to ${d(l[0])}` : ''}.${b.bad ? ` ${plural(b.bad, 'damaged row', 'damaged rows')} will be skipped.` : ''}</p>
 <div class="choice"><label><input type="radio" name="how" value="keep" checked><span>Bring back what is in the file<small>Transactions added since the backup stay.</small></span></label><label><input type="radio" name="how" value="all"><span>Replace everything<small>Transactions that are not in the file are deleted. A copy of what you have now is downloaded first.</small></span></label></div>${acts('Restore')}`, f => {
     const all = f.get('how') === 'all';
-    if (all) { if (!confirm('Delete everything that is not in this file?')) return 'Nothing was changed.'; saveCopy('expense-diary-before-restore'); }
+    if (all) { if (!confirm('Delete everything that is not in this file?')) return 'Nothing was changed.'; if (!saveCopy('expense-diary-before-restore')) return 'Nothing was changed: the copy could not be saved.'; }
     try { restore(store, b.data, all); } catch { store.load(); return 'Not restored: this browser’s storage is full.'; }
     render(); later(); toast('Backup restored');
   });
@@ -918,10 +926,14 @@ function removeNamed(table, id, word) {
 }
 
 /* ---------- actions ---------- */
-const theme = () => { document.documentElement.style.colorScheme = store.setting('theme'); };
+const shade = n => { const e = document.createElement('i'); e.style.color = `var(${n})`; document.body.append(e); const v = getComputedStyle(e).color; e.remove(); return v; };
+let told = '', looked;
+const theme = () => { const t = store.setting('theme'); document.documentElement.style.colorScheme = t; if (Phone && looked !== t) { looked = t; Phone.look(shade('--bg'), shade('--card')); } };
+// The widgets and the phone's notifications learn of every change.
+const tell = () => { const f = Phone && facts(store, now); if (f && f !== told) { told = f; Phone.facts(f); } };
 const find = (t, id) => store.data[t].find(r => r.id === id);
 const act = {
-  add: () => newEntry(), edit: d => { const r = find('Entries', d.id); if (r) { after = null; entryDialog({ ...r, time: r.time || '' }); } },
+  phonenotify: () => Phone.askNotify(), add: () => newEntry(), edit: d => { const r = find('Entries', d.id); if (r) { after = null; entryDialog({ ...r, time: r.time || '' }); } },
   newrepeat: () => newRepeat(),
   repeat: d => { const r = find('Repeats', d.id); if (r) { after = null; entryDialog({ ...r, kind: 'repeat', remind: r.remind === 'Yes' }); } },
   bell: d => { const r = find('Repeats', d.id); if (r) { change([{ op: 'put', table: 'Repeats', row: { ...r, remind: r.remind === 'Yes' ? '' : 'Yes' } }]); toast(r.remind === 'Yes' ? 'Reminder off' : 'You will be reminded a day before'); } },
@@ -1042,7 +1054,7 @@ function autoRepeat(first) {
 // Each one shows once on this device: a budget step once a month, the evening reminder once a day.
 function notices() {
   if (document.hidden) return;
-  const shown = JSON.parse(LS.getItem('daily:shown') || '{}'), m = now.slice(0, 7), M = store.monthly(m), fresh = [];
+  const shown = { ...JSON.parse(LS.getItem('daily:shown') || '{}'), ...(Phone && JSON.parse(Phone.shown())) }, m = now.slice(0, 7), M = store.monthly(m), fresh = [];
   if (store.setting('notifyBudget') !== 'off' && M.amount > 0) {
     const step = M.spent >= M.amount ? 100 : M.spent >= M.amount * .8 ? 80 : 0, key = `b:${m}:${step}`;
     if (step && !shown[key]) {
@@ -1061,7 +1073,7 @@ function notices() {
     if (r.remind === 'Yes' && d === shiftDay(now, 1) && !shown[key]) fresh.push([key, 'remind', `Tomorrow: ${r.title || r.category}`, `${rs(r.amount)} will be paid from ${r.account} tomorrow, ${date(d, { weekday: 'long', day: 'numeric', month: 'short' })}.`, 'See repeating', 'data-go="transactions"']);
   }
   if (!fresh.length) return;
-  for (const [k] of fresh) shown[k] = 1;
+  for (const [k] of fresh) { shown[k] = 1; Phone?.mark(k); }
   LS.setItem('daily:shown', JSON.stringify(Object.fromEntries(Object.entries(shown).slice(-60))));
   showNotes(fresh);
 }
@@ -1085,6 +1097,21 @@ setInterval(() => { if (!document.hidden) { newDay(); runSync(); notices(); } },
 for (const [k, old] of [['theme', 'daily:theme'], ['look', 'daily:look']]) { const v = LS.getItem(old); if (v !== null) { if (v && !store.setting(k) && !(k === 'look' && v === 'color')) store.apply([store.settingOp(k, v)]); LS.removeItem(old); } }
 theme();
 await finishSignIn();
-route(); autoRepeat(true); render();
+// What the Android app asks of the page: its Back button, a widget or a notification pressed, the answer to a sign-in.
+if (Phone) globalThis.fromPhone = {
+  back() {
+    const p = [...document.querySelectorAll(':popover-open')].filter(x => x.id !== 'toast').at(-1), d = $('#dlg');
+    if (p) p.hidePopover(); else if (d.open) { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) closeDlg(); }
+    else if (page !== 'home') { if (history.state?.inApp) history.back(); else go('home'); } else return 0;
+    return 1;
+  },
+  open(what) {
+    newDay(); if ($('#dlg').open) { if (ed) return; after = null; closeDlg(); } // what is being written stays
+    if (what === 'add') newEntry(); else if (what === 'newmonth') act.newmonth(); else if (page !== what && PAGES[what]) go(what);
+  },
+  async signedIn(hash) { await finishSignIn(hash); looked = null; render(); runSync(); },
+  idle: () => !$('#dlg').open && !typing() && !busy, render,
+};
+route(); autoRepeat(true); render(); Phone?.ready();
 if (!renew()) runSync();
-if ('serviceWorker' in navigator && !CONFIG.mock) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !CONFIG.mock && !Phone) navigator.serviceWorker.register('sw.js').catch(() => {});

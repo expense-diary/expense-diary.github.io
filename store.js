@@ -1,3 +1,4 @@
+import { LS } from './phone.js';
 // Data model, calculations and Google Sheets sync. No DOM code in this file.
 import { overview, fingerprint, serial, timeNum } from './report.js';
 // tab: its name in the Google Sheet. widths: column widths there, in pixels. Tabs appear in this order, after Overview.
@@ -98,7 +99,6 @@ export function parseTime(v) {
 }
 
 /* ---------- local profiles (one per Google account, plus "local") ---------- */
-const LS = globalThis.localStorage;
 export const P = 'daily:p:';
 function blank(email) {
   const p = { v: 4, email, sheetId: '', data: Object.fromEntries(NAMES.map(t => [t, []])), queue: {}, lastSync: 0 };
