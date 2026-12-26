@@ -22,7 +22,7 @@ let now = today(), month = now.slice(0, 7), limit = 200, by = 'Month', own = nul
 // The address decides the page, so the phone's back button works: #home, #group/Home, #account/Main
 let page, detail, part = '';
 // The Settings page is a list of options; each opens a page of its own: #settings/accounts. [name, icon, help text, line beneath it (wide ones)]
-const PARTS = { summary: ['All spending summary', 'summary', 'allsum', () => 'Your spending statistics in one place'], google: ['Google account', 'sheet', 'sheets', () => signedIn() ? 'Signed in as ' + esc(store.email) : CONFIG.clientId ? 'Sign in to keep the same record on every device' : 'Not set up yet'], accounts: ['Accounts', 'purse', 'setaccounts'], groups: ['Groups', 'people', 'setgroups'], categories: ['Categories', 'shapes', 'setcats'], notifications: ['Notifications', 'bell', 'notify'], theme: ['Theme', 'moon', 'theme'], icons: ['Icon style', 'grid', 'look'], backup: ['Backup', 'file', 'backup', () => 'Download a copy of everything, or restore one'] };
+const PARTS = { summary: ['All spending summary', 'summary', 'allsum', () => 'Your spending statistics in one place'], accounts: ['Accounts', 'purse', 'setaccounts'], groups: ['Groups', 'people', 'setgroups'], categories: ['Categories', 'shapes', 'setcats'], notifications: ['Notifications', 'bell', 'notify'], theme: ['Theme', 'moon', 'theme'], icons: ['Icon style', 'grid', 'look'], backup: ['Backup', 'file', 'backup', () => 'Download a copy of everything, or restore one'] };
 function route() {
   const [p, v] = location.hash.slice(1).split('/');
   if ((p === 'group' || p === 'account') && v) { page = 'detail'; detail = { k: p, v: decodeURIComponent(v), span: detail?.span || 'Month', cat: '' }; } else { page = PAGES[p] ? p : 'home'; detail = null; }
@@ -474,6 +474,8 @@ function historyDialog() {
 // The same period and filters as a list on the Transactions page
 function zList() { const p = zSpan(); F = { ...Z.f, range: !p.from ? { all: true } : { from: p.from, to: p.to === '9999' ? [allDays().to, now, p.from].sort().at(-1) : p.to } }; go('transactions'); }
 
+// Signing in stands open at the top of Settings.
+const googleCard = () => `<section class="gcard"><div class="ghead">${icon('sheet')}<div><h2>Google account${tip('sheets')}</h2><p class="mute">${signedIn() ? `Signed in as ${esc(store.email)}` : CONFIG.clientId ? 'Sign in to keep the same record on your phone and PC. It goes into a sheet in your own Google Drive.' : 'Not set up yet. Your record is only in this browser, so download a backup now and then.'}</p></div></div>${signedIn() ? `<div class="chips">${store.p.sheetId ? `<a class="chip" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(store.p.sheetId)}" target="_blank" rel="noopener">Open the sheet</a>` : ''}${btn('Switch account', 'signin', '', 'chip')}${btn('Sign out', 'signout', '', 'chip')}</div>` : CONFIG.clientId ? btn('Sign in with Google', 'signin', '', 'btn') : ''}</section>`;
 /* ---------- pages: each gives [header, body, the row of months under the header] ---------- */
 const titled = (name, chip = 'This month', on = isNow()) => `<div class="month plain"><h1>${name}</h1></div>${on ? '' : btn(chip, 'today', '', 'chip')}`;
 const views = {
@@ -525,12 +527,11 @@ ${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mu
   },
   settings() {
     if (part === 'summary') return allSummary();
-    if (!part) return ['<div class="month plain"><h1>Settings</h1></div>', `<div class="options">${Object.entries(PARTS).map(([k, [name, i, , line]]) => `<button type="button" class="option ${line ? 'wide' : ''}" data-go="settings/${k}">${icon(i)}<span>${name}${line ? `<small>${line()}</small>` : ''}</span></button>`).join('')}</div>`];
+    if (!part) return ['<div class="month plain"><h1>Settings</h1></div>', `${googleCard()}<div class="options">${Object.entries(PARTS).map(([k, [name, i, , line]]) => `<button type="button" class="option ${line ? 'wide' : ''}" data-go="settings/${k}">${icon(i)}<span>${name}${line ? `<small>${line()}</small>` : ''}</span></button>`).join('')}</div>`];
     const [name, , help] = PARTS[part], card = (note, body, act) => `<section>${note || act ? `<div class="head"><p class="mute">${note}</p>${act ? btn(icon('plus') + 'Add', act, '', 'chip') : ''}</div>` : ''}${body}</section>`;
     const uses = k => { const n = new Map(); for (const r of store.data.Entries) n.set(r[k], (n.get(r[k]) || 0) + 1); return x => plural(n.get(x) || 0, 'transaction', 'transactions'); };
     const line = (act, data, pic, label, sub) => `<button type="button" class="row" data-do="${act}" ${data}>${pic}<span class="main">${esc(label)}<small>${sub}</small></span><span class="pencil">${icon('edit')}</span></button>`;
     const body = {
-      google: () => card(signedIn() ? `Signed in as ${esc(store.email)}.` : CONFIG.clientId ? 'Sign in to keep the same record on your phone and PC. It goes into a sheet in your own Google Drive.' : 'Not set up yet. Your record is only in this browser, so download a backup now and then.', signedIn() ? `<div class="chips">${store.p.sheetId ? `<a class="chip" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(store.p.sheetId)}" target="_blank" rel="noopener">Open the sheet</a>` : ''}${btn('Switch account', 'signin', '', 'chip')}${btn('Sign out', 'signout', '', 'chip')}</div>` : CONFIG.clientId ? btn('Sign in with Google', 'signin', '', 'btn') : ''),
       accounts: () => { const n = uses('account'); return card('Where your money is.', store.accounts.map(a => line('account', `data-v="${esc(a.name)}"`, face(a.icon, '#2a7f74'), a.name, n(a.name))).join(''), 'account'); },
       groups: () => { const n = uses('group'); return card('Who or what the expense was for.', store.groups.map(g => line('group', `data-v="${esc(g.name)}"`, `<span class="swatch" style="--c:${esc(g.color)}"></span>`, g.name, n(g.name))).join(''), 'group'); },
       categories: () => { const n = uses('category'); return card('The same list for every group.', store.data.Categories.map(c => line('category', `data-id="${esc(c.id)}"`, face(c.icon, c.color), c.name, n(c.name))).join(''), 'category'); },
