@@ -1033,9 +1033,10 @@ function renew() {
   sessionStorage.setItem('daily:tried', Date.now()); signIn('silent'); return true;
 }
 // Writes the repeating expenses whose day has come. Signed in, it waits for the first sync so the account's list is known.
-function autoRepeat() {
+function autoRepeat(first) {
   if (signedIn() && !store.p.lastSync) return;
-  const ops = store.repeatOps(now); if (ops.length) change(ops);
+  const ops = store.repeatOps(now); if (!ops.length) return; if (!first) return change(ops);
+  try { store.apply(ops); } catch { store.load(); }
 }
 /* ---------- notifications inside the page, at the bottom right ---------- */
 // Each one shows once on this device: a budget step once a month, the evening reminder once a day.
@@ -1050,8 +1051,8 @@ function notices() {
         step === 100 ? `You have spent ${rs(M.spent)} of ${rs(M.amount)}${M.left < 0 ? `, ${rs(-M.left)} over` : ''}.` : `${rs(M.left)} is left for the rest of the month.`, 'See summary', 'data-go="summary"']);
     }
   }
-  // A month that has begun without amounts, when the one before had them. Signed in, it waits for a sync in this month: they may be set on another device.
-  if (store.setting('notifyMonth') !== 'off' && !M.amount && store.monthly(shiftMonth(m, -1)).amount > 0 && !shown['m:' + m] && (!signedIn() || isoDate(new Date(store.p.lastSync)).startsWith(m)))
+  // A month that has begun without amounts, for someone who has set them before. Signed in, it waits for a sync in this month: they may be set on another device.
+  if (store.setting('notifyMonth') !== 'off' && !M.amount && store.data.Amounts.some(r => r.month < m && r.amount > 0) && !shown['m:' + m] && (!signedIn() || isoDate(new Date(store.p.lastSync)).startsWith(m)))
     fresh.push(['m:' + m, 'today', `${date(m + '-01', { month: 'long' })} has begun`, 'Set how much you have for this month.', 'Set amounts', 'data-do="newmonth"']);
   if (store.setting('notifyDaily') !== 'off' && new Date().getHours() >= 21 && !store.range(now, now).length && !shown['d:' + now])
     fresh.push(['d:' + now, 'today', 'Today’s expenses', 'Nothing is recorded for today yet. Did you spend anything?', 'Add expense', 'data-do="add"']);
@@ -1084,6 +1085,6 @@ setInterval(() => { if (!document.hidden) { newDay(); runSync(); notices(); } },
 for (const [k, old] of [['theme', 'daily:theme'], ['look', 'daily:look']]) { const v = LS.getItem(old); if (v !== null) { if (v && !store.setting(k) && !(k === 'look' && v === 'color')) store.apply([store.settingOp(k, v)]); LS.removeItem(old); } }
 theme();
 await finishSignIn();
-route(); render(); autoRepeat();
+route(); autoRepeat(true); render();
 if (!renew()) runSync();
 if ('serviceWorker' in navigator && !CONFIG.mock) navigator.serviceWorker.register('sw.js').catch(() => {});
