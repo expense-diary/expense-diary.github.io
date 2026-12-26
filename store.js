@@ -54,6 +54,14 @@ export function cycle({ n, unit, start }, day, back = 0) {
   while (first(k) > day) k--; while (first(k + 1) <= day) k++;
   k -= back; return { from: first(k), to: shiftDay(first(k + 1), -1) };
 }
+// The months whose amounts belong to a period. A cycle of n months takes n of them, from the month most of its first part lies in. Other periods
+// take each month they cover more than half of; a shorter one takes the month it is mostly in, and is then only a `part` of it.
+export function monthsOf({ from, to }, day, every = 0) {
+  if (every) { const m = +from.slice(8) > 15 ? shiftMonth(from.slice(0, 7), 1) : from.slice(0, 7); return { list: Array.from({ length: every }, (_, i) => shiftMonth(m, i)), part: false }; }
+  const end = m => { const [y, k] = m.split('-').map(Number); return m + '-' + new Date(y, k, 0).getDate(); }, last = to === '9999' ? end(day.slice(0, 7)) : to, list = []; let best = '', most = 0;
+  for (let m = from.slice(0, 7); m <= last.slice(0, 7); m = shiftMonth(m, 1)) { const a = m + '-01', z = end(m), n = daysBetween(from > a ? from : a, last < z ? last : z) + 1; if (n * 2 > +z.slice(8)) list.push(m); if (n > most) { most = n; best = m; } }
+  return list.length ? { list, part: false } : { list: best ? [best] : [], part: true };
+}
 export const daysBetween = (a, b) => Math.round((at(b) - at(a)) / 864e5);
 const cents = n => Math.round(n * 100) / 100;
 export const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
