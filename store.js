@@ -141,6 +141,15 @@ export class Store {
     this.save();
   }
   clear() { LS.removeItem(P + this.email); this.load(); }
+  // An empty record that will look for its sheet again. The settings stay, and the lists too when asked for; they never overwrite what the new sheet has.
+  startOver(keep) {
+    this.load(); const old = this.data; this.p = blank(this.email);
+    for (const t of keep ? ['Settings', 'Accounts', 'Groups', 'Categories'] : ['Settings']) {
+      this.p.data[t] = old[t]; for (const [k, o] of Object.entries(this.p.queue)) if (o.table === t) delete this.p.queue[k];
+      for (const row of old[t]) this.p.queue[t + '|' + row.id] = { op: 'put', table: t, row, soft: true, tag: uid() };
+    }
+    this.save();
+  }
 
   setting(k) { return this.data.Settings.find(r => r.id === k)?.value ?? ''; }
   settingOp(k, v) { return v ? { op: 'put', table: 'Settings', row: { id: k, value: String(v) } } : { op: 'del', table: 'Settings', row: { id: k } }; }
@@ -312,6 +321,9 @@ export class Google {
     await this.call(`${this.sheets}/${id}:batchUpdate`, 'POST', { requests });
     return get();
   }
+  // The mark that tells every device which sheet is in use. A sheet left for a new one keeps all its rows and only gets another mark and name.
+  async marks(id) { return (await this.call(`${this.drive}/files/${id}?fields=appProperties`)).appProperties || {}; }
+  async retire(id, name) { await this.call(`${this.drive}/files/${id}?fields=id`, 'PATCH', { name, appProperties: { dailyexpenses: 'old', newsince: String(Date.now()) } }); }
   async read(id) {
     const r = NAMES.map(n => `ranges=${encodeURIComponent(`'${TABLES[n].tab}'!A:${'ABCDEFGHIJK'[TABLES[n].heads.length - 1]}`)}`).join('&');
     const { valueRanges } = await this.call(`${this.sheets}/${id}/values:batchGet?${r}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
@@ -381,6 +393,25 @@ export function restore(store, data, replace) {
 }
 
 export async function sync(store, g) {
+  store.load();
+  // Another device has started a new sheet: what waits here still goes into the old one, except expenses written after that moment, which go into the new one.
+  const m = store.p.sheetId && await g.marks(store.p.sheetId);
+  if (m && m.dailyexpenses === 'old') {
+    store.load(); const later = Object.entries(store.p.queue).filter(([, o]) => o.table === 'Entries' && o.op === 'put' && parseInt(o.row.id, 36) && !o.row.id.startsWith('rep-') && parseInt(o.row.id.slice(0, 8), 36) > Number(m.newsince));
+    for (const [k, o] of later) { delete store.p.queue[k]; store.p.carry = [...(store.p.carry || []), { op: 'put', table: 'Entries', row: o.row }]; }
+    store.save(); await syncWith(store, g);
+    const carry = store.p.carry || []; store.startOver(false); if (carry.length) store.apply(carry);
+  }
+  return syncWith(store, g);
+}
+// Everything goes into the sheet in use, that sheet is set aside, and an empty record begins in a new one.
+export async function startNew(store, g, keep, name) {
+  const id = store.p.sheetId; await sync(store, g); store.load();
+  if (store.pending) throw new ApiError(0, 'No connection');
+  if (!id || store.p.sheetId === id) { await g.retire(store.p.sheetId, name); store.startOver(keep); }
+  return syncWith(store, g);
+}
+async function syncWith(store, g) {
   store.load();
   const id = store.p.sheetId || await g.findOrCreate();
   const tabs = await g.ensureTabs(id), sent = { ...store.p.queue }; let raw = await g.read(id);

@@ -1,9 +1,13 @@
 // Inside the Android app `Phone` is there (MainActivity.java); in a browser it is not, and everything works as usual.
 export const Phone = globalThis.Phone;
+// Inside the Windows program `Desktop` is there (desktop/preload.js). It uses the browser storage of its own window.
+export const Desktop = globalThis.Desktop;
 
 // The app keeps the record in its own files, written at once. A browser uses its own storage.
 const kept = Phone && JSON.parse(Phone.all());
-export const LS = !Phone ? globalThis.localStorage : {
+export const LS = Desktop ? {
+  getItem: k => localStorage.getItem(k), setItem(k, v) { localStorage.setItem(k, v); Desktop.changed(); }, removeItem(k) { localStorage.removeItem(k); Desktop.changed(); },
+} : !Phone ? globalThis.localStorage : {
   getItem: k => kept[k] ?? null,
   setItem(k, v) { v = String(v); if (!Phone.keep(k, v)) throw new Error('The phone could not save this.'); kept[k] = v; },
   removeItem(k) { delete kept[k]; Phone.drop(k); },
