@@ -51,6 +51,7 @@ export function before(view) {
 }
 // `view` is { page, key, month }: which page, which account or group, which month.
 let lastView = null;
+const deep = v => v?.page === 'detail' || v?.page === 'settings' && !!v.key; // a page opened from a card on another page
 const counted = new Set(); let counting = 0; // sums count once for each page after the app is opened, never again
 function countOnce(main, v) { const k = v.page + '/' + v.key; if (!counted.has(k)) { counted.add(k); counting = performance.now() + 720; count(main, null); } }
 export function after(b) {
@@ -60,7 +61,7 @@ export function after(b) {
   if (moved) {
     const n = $('nav [aria-current] .ni'), r = n?.getBoundingClientRect();
     if (r && b.nav && r.width) n.animate([{ transform: `translate(${b.nav.left - r.left}px, ${b.nav.top - r.top}px)` }, { transform: 'none' }], { duration: 420, easing: EASE, pseudoElement: '::before' });
-    if (v.page === 'detail' && old?.page !== 'detail' && onScreen(pressed?.rect)) into(main, b); else if (old?.page === 'detail' && v.page !== 'detail') back(main, b, old); else enter(main);
+    if (deep(v) && !deep(old) && onScreen(pressed?.rect)) into(main, b); else if (deep(old) && !deep(v)) back(main, b, old); else enter(main);
     return countOnce(main, v);
   }
   if (v.page === 'transactions' && v.month !== old.month) return; // this list slides by itself
@@ -83,7 +84,7 @@ function into(main, b) {
   a.onfinish = a.oncancel = () => main.classList.remove('growing'); setTimeout(() => main.classList.remove('growing'), 480); g.animate([{ opacity: 1 }, { opacity: .25 }], { duration: 460, easing: 'ease', fill: 'forwards' });
 }
 function back(main, b, old) {
-  const t = all('#app .tile [data-go]').find(x => x.dataset.go === old.key), r = t && boxOf(t), g = ghostOf(b, true);
+  const t = all('#app main [data-go]').find(x => x.dataset.go === old.key), r = t && boxOf(t), g = ghostOf(b, true);
   main.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 360, easing: 'ease' });
   if (!onScreen(r)) return g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' });
   const x = b.box, top = Math.max(0, -x.top), H = g.offsetHeight;
