@@ -65,13 +65,14 @@ export function after(b) {
     if (deep(v) && !deep(old) && onScreen(pressed?.rect)) into(main, b); else if (deep(old) && !deep(v)) back(main, b, old); else enter(main);
     return countOnce(main, v);
   }
-  if (v.page === 'transactions' && v.month !== old.month) return; // this list slides by itself
+  if (v.month !== old.month && v.span === old.span && $('.mslide')) return; // the month slides by itself
   thumbs(b, main); if (v.span !== old.span) return content(main, b);
   tint(b, main); if (v.page === 'transactions' || performance.now() < counting) count(main, b.nums); rows(b, main); // a filter on the list counts from the old sum to the new one; elsewhere only a count that is still running goes on
 }
-// The parts of a page rise one after another.
+// The parts of a page rise one after another; those that slide with the month count one by one.
+const parts = main => [...main.children].flatMap(x => x.matches('.mslide.whole') ? [...x.firstElementChild.children] : x);
 function enter(main) {
-  [...main.children].forEach((x, i) => x.matches('header') ? x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease' })
+  parts(main).forEach((x, i) => x.matches('header') ? x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease' })
     : x.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: Math.min(i, 6) * 38, easing: EASE, fill: 'backwards' }));
 }
 // The old page stays behind (or in front) as a picture of itself for as long as the movement lasts.
@@ -92,7 +93,7 @@ function back(main, b, old) {
   g.animate([{ ...whole(H, top), opacity: 1 }, { opacity: 1, offset: .5 }, { ...mini(r, x, H, top), opacity: 0 }], { duration: 420, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
 }
 // Another span or period on the same page: what is below the switch slides over a little.
-function content(main, b) { all(':scope > :not(header, .period)', main).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: Math.min(i, 5) * 30, easing: EASE, fill: 'backwards' })); }
+function content(main, b) { parts(main).filter(x => !x.matches('header, .period, .mstrip, .ownrow')).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: Math.min(i, 5) * 30, easing: EASE, fill: 'backwards' })); }
 function thumbs(b, main) {
   for (const s of all('.seg', main)) {
     const c = s.querySelector(':checked + span'), o = b.segs.get(s.getAttribute('aria-label')); if (!c || !o || o.v === c.previousElementSibling.value) continue;

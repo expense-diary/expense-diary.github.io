@@ -172,6 +172,13 @@ function monthStrip() {
   for (let m = month < first ? month : first; m <= (month > end ? month : end); m = shiftMonth(m, 1)) l.push(m);
   return `<div class="mstrip" role="group" aria-label="Month">${l.map(m => `<button type="button" id="m-${m}" data-do="pickmonth" data-v="${m}" ${m === month ? 'aria-current="true"' : ''}>${date(m + '-01', { month: 'long' })}${m.slice(0, 4) === cur.slice(0, 4) ? '' : `<small>${m.slice(0, 4)}</small>`}</button>`).join('')}<i class="mbar"></i></div>`;
 }
+function yearStrip() {
+  const cur = +now.slice(0, 4), y = +month.slice(0, 4), first = store.data.Entries.reduce((m, r) => Math.min(m, +r.date.slice(0, 4)), cur - 1), l = [];
+  for (let i = Math.min(first, y); i <= Math.max(cur, y); i++) l.push(i);
+  return `<div class="mstrip" role="group" aria-label="Year">${l.map(i => `<button type="button" id="y-${i}" data-do="pickmonth" data-v="${i + month.slice(4)}" ${i === y ? 'aria-current="true"' : ''}>${i}</button>`).join('')}<i class="mbar"></i></div>`;
+}
+// What slides when the month changes: the box and the page in it.
+const slider = html => `<div class="mslide whole"><div class="mpane">${html}</div></div>`;
 // The page is drawn again on every change, so the row starts where it was and then slides to the chosen month, line included.
 let strip = null, grab = null;
 const middle = (s, b) => b.offsetLeft + b.offsetWidth / 2 - s.clientWidth / 2, monthTabs = s => [...s.querySelectorAll('button')];
@@ -207,27 +214,33 @@ function settle(s) {
   const x = s.scrollLeft + s.clientWidth / 2, off = b => Math.abs(b.offsetLeft + b.offsetWidth / 2 - x), b = monthTabs(s).reduce((a, b) => off(b) < off(a) ? b : a);
   b.dataset.v === month ? slideTo(s, b) : toMonth(b.dataset.v);
 }
-// Shows another month. On the Transactions page the old list slides out while the new one slides in; dx is how far a finger has already moved it.
+// A picture of a month beside the live one, with its rows of tiles standing as they stood.
+function asGhost(g, live) {
+  g.className = 'ghost'; g.inert = true; g.style.transform = ''; g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+  return () => { fitRows(g); g.querySelectorAll('[data-keep]').forEach(s => { s.scrollLeft = live.get(s.dataset.keep) || 0; delete s.dataset.keep; }); };
+}
+const keeps = l => new Map([...l.querySelectorAll('[data-keep]')].map(s => [s.dataset.keep, s.scrollLeft]));
+// Shows another month. The old one slides out while the new one slides in; dx is how far a finger has already moved it.
 const calm = motion.calm;
 function toMonth(m, dx = 0) {
   if (m === month) return;
-  const dir = m > month ? 1 : -1, old = page === 'transactions' && !calm() && $('.txlist'), from = old && $('.txslide').getBoundingClientRect().top, ghost = old && old.cloneNode(true);
+  const dir = m > month ? 1 : -1, old = !calm() && $('.mpane'), from = old && $('.mslide').getBoundingClientRect().top, ghost = old && old.cloneNode(true), kept = old && keeps(old);
   month = m; limit = 200; render();
-  const box = $('.txslide'); if (!box || !ghost) return;
+  const box = $('.mslide'); if (!box || !ghost) return;
   if (box.getBoundingClientRect().top < 62) scrollBy(0, box.getBoundingClientRect().top - 72); // a list read far down starts again at its top
-  ghost.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); ghost.classList.replace('txlist', 'ghost'); ghost.inert = true; ghost.style.transform = ''; ghost.style.top = from - box.getBoundingClientRect().top + 'px'; box.append(ghost);
+  const ready = asGhost(ghost, kept); ghost.style.top = from - box.getBoundingClientRect().top + 'px'; box.append(ghost); ready();
   const w = box.offsetWidth + 14, how = { duration: 380, easing: 'cubic-bezier(.22, 1, .36, 1)' }, at = x => ({ transform: `translateX(${x}px)` });
-  box.querySelector('.txlist').animate([at(dir * w + dx), at(0)], how); ghost.animate([at(dx), at(-dir * w)], { ...how, fill: 'forwards' }).onfinish = () => ghost.remove(); setTimeout(() => ghost.remove(), 420);
+  box.querySelector('.mpane').animate([at(dir * w + dx), at(0)], how); ghost.animate([at(dx), at(-dir * w)], { ...how, fill: 'forwards' }).onfinish = () => ghost.remove(); setTimeout(() => ghost.remove(), 420);
 }
 // Moving a finger (or the mouse) sideways over the list pulls the next or the previous month in beside it; letting go stays with the nearer one.
 let drag = null, dragEnd = 0;
-const listOf = m => { const k = month; month = m; try { return txSection(); } finally { month = k; } };
+const listOf = m => { const k = month, t = document.createElement('template'); month = m; try { t.innerHTML = page === 'transactions' ? txSection() : views[page]()[1]; } finally { month = k; } return t.content.querySelector('.mpane'); };
 function shift(d, dx) {
-  const l = $('.txlist'), box = $('.txslide'), s = $('.mstrip'); if (!l || !s) return;
+  const l = $('.mpane'), box = $('.mslide'), s = $('.mstrip'); if (!l || !s) return;
   const w = box.offsetWidth + 14, b = s.querySelector('[aria-current]'), n = dx < 0 ? b.nextElementSibling : b.previousElementSibling, to = n?.dataset.v; dx = to ? Math.max(-w, Math.min(w, dx)) : dx / 4;
   if (d.to !== to) {
     d.side?.remove(); d.side = null; d.to = to;
-    if (to) { const t = document.createElement('template'); t.innerHTML = listOf(to); const g = d.side = t.content.firstElementChild; g.className = 'ghost'; g.inert = true; g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); d.top = box.getBoundingClientRect().top < 62 ? 72 - box.getBoundingClientRect().top : 0; g.style.top = d.top + 'px'; box.append(g); d.tall = d.top + g.offsetHeight; }
+    if (to) { const g = d.side = listOf(to), ready = asGhost(g, keeps(l)); d.top = box.getBoundingClientRect().top < 62 ? 72 - box.getBoundingClientRect().top : 0; g.style.top = d.top + 'px'; box.append(g); ready(); d.tall = d.top + g.offsetHeight; }
   }
   d.dx = dx; const p = Math.abs(dx) / w; l.style.transform = `translateX(${dx}px)`;
   if (d.side) d.side.style.transform = `translateX(${dx + (dx < 0 ? w : -w)}px)`;
@@ -254,25 +267,25 @@ document.addEventListener('pointermove', e => { if (!pull) return; const dx = e.
 document.addEventListener('pointerup', () => { if (pull?.on) dragEnd = Date.now(); pull = null; });
 document.addEventListener('wheel', e => { const s = e.target.closest?.('.tilerow'); if (s && !e.deltaX && s.scrollWidth > s.clientWidth) { e.preventDefault(); s.scrollLeft += e.deltaY; } }, { passive: false });
 document.addEventListener('pointerdown', e => {
-  drag = grab = null; if (page !== 'transactions' || !$('.mstrip') || !e.isPrimary || e.button) return;
+  drag = grab = null; if (!$('.mstrip') || !$('.mslide') || !e.isPrimary || e.button) return;
   const s = e.target.closest('.mstrip'); if (s) { if (e.pointerType === 'mouse') grab = { s, x: e.clientX, left: s.scrollLeft, on: false }; return; } // a finger slides the row by itself
-  if (e.target.closest('.txgrid, .tickbar') && !e.target.closest('input[type=text]') && !slides(e.target.closest('.slide'))) drag = { x: e.clientX, y: e.clientY, at: Date.now(), on: false, dx: 0 };
+  if (e.target.closest('.txgrid, .tickbar, .mslide') && !e.target.closest('input[type=text], .scroll') && !slides(e.target.closest('.slide'))) drag = { x: e.clientX, y: e.clientY, at: Date.now(), on: false, dx: 0 };
 });
 document.addEventListener('pointermove', e => {
   if (grab) { const dx = e.clientX - grab.x; if (!grab.on && Math.abs(dx) < 6) return; grab.on = true; strip.touched = true; grab.s.scrollLeft = grab.left - dx; lineAt(grab.s, grab.s.scrollLeft + grab.s.clientWidth / 2); return; }
   if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.on) {
     if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; } if (Math.abs(dx) < 10) return;
-    drag.on = true; drag.x += Math.sign(dx) * 10; document.querySelectorAll('.txslide > .ghost').forEach(x => x.remove()); $('.txlist').getAnimations().forEach(a => a.cancel()); drag.high = $('.txlist').offsetHeight;
+    drag.on = true; drag.x += Math.sign(dx) * 10; document.querySelectorAll('.mslide > .ghost').forEach(x => x.remove()); $('.mpane').getAnimations().forEach(a => a.cancel()); drag.high = $('.mpane').offsetHeight;
   }
   shift(drag, e.clientX - drag.x);
 });
 function dropDrag(go) {
   if (grab) { const g = grab; grab = null; if (g.on) { dragEnd = Date.now(); settle(g.s); } return; }
   const d = drag; drag = null; if (!d?.on) return; dragEnd = Date.now();
-  const w = $('.txslide').offsetWidth + 14, fast = Date.now() - d.at < 300 && Math.abs(d.dx) > 30;
+  const w = $('.mslide').offsetWidth + 14, fast = Date.now() - d.at < 300 && Math.abs(d.dx) > 30;
   if (go && d.to && (fast || Math.abs(d.dx) > w / 2)) return toMonth(d.to, d.dx);
-  let done = false; const t0 = performance.now(), from = d.dx, end = () => { if (done) return; done = true; d.side?.remove(); if (drag?.on) return; const l = $('.txlist'), s = $('.mstrip'); if (l) { l.style.transform = ''; $('.txslide').style.height = ''; } if (s) { const b = s.querySelector('[aria-current]'); s.scrollLeft = middle(s, b); lineTo(s, b.offsetLeft, b.offsetWidth); } };
+  let done = false; const t0 = performance.now(), from = d.dx, end = () => { if (done) return; done = true; d.side?.remove(); if (drag?.on) return; const l = $('.mpane'), s = $('.mstrip'); if (l) { l.style.transform = ''; $('.mslide').style.height = ''; } if (s) { const b = s.querySelector('[aria-current]'); s.scrollLeft = middle(s, b); lineTo(s, b.offsetLeft, b.offsetWidth); } };
   const back = t => { if (done) return; if (drag?.on || !d.side?.isConnected && d.to) return end(); const p = Math.min(1, (t - t0) / 260); if (p === 1 || calm()) return end(); shift(d, from * (d.to ? 1 : 4) * (1 - p) ** 3); requestAnimationFrame(back); };
   requestAnimationFrame(back); setTimeout(end, 330);
 }
@@ -280,7 +293,7 @@ document.addEventListener('pointerup', () => dropDrag(true)); document.addEventL
 document.addEventListener('click', e => { if (Date.now() - dragEnd < 80) { e.stopPropagation(); e.preventDefault(); } }, true); // a slide is not a press
 function txSection() {
   const q = F.q.trim(), rows = shownRows(), x = filterChips(), on = q || x || F.range || F.accounts.length || F.groups.length;
-  return `<section class="txlist"><div class="head"><div class="hero"><span class="mute">${rows.length && rows.every(r => r.up) ? 'To pay' : 'Spent'}${tip('list')}</span><b>${rs(total(paid(rows)))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div></div>
+  return `<section class="txlist mpane"><div class="head"><div class="hero"><span class="mute">${rows.length && rows.every(r => r.up) ? 'To pay' : 'Spent'}${tip('list')}</span><b>${rs(total(paid(rows)))}</b><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div></div>
 <div class="tools"><label class="find"><span class="sr">Search</span>${icon('search')}<input type="text" id="f-q" data-f="q" placeholder="Search" aria-label="Search all months" value="${esc(F.q)}"></label><button type="button" class="filterbtn" id="r-btn" data-do="range" aria-haspopup="dialog" aria-label="Date range${F.range ? ': ' + rangeName(F.range) : ''}" title="Date range">${icon('cal')}${F.range ? '<i></i>' : ''}</button><button type="button" class="filterbtn" id="f-btn" data-do="filters" aria-haspopup="dialog" aria-label="Filters" title="Filters">${icon('filter')}${x ? '<i></i>' : ''}</button><button type="button" class="filterbtn torepeats" data-do="torepeats" aria-label="Go to repeating expenses" title="Repeating monthly">${icon('repeat')}</button></div>
 ${q || x || F.range ? `<div class="chips on">${F.range ? `<button type="button" class="chip active" data-do="unrange" aria-label="Remove the date range">${icon('cal')}${rangeName(F.range)}${icon('x')}</button>` : ''}${x}${btn('Clear all', 'clear', '', 'link')}</div>` : ''}${rows.length ? listed(rows) : empty(on ? 'No transaction matches this.' : 'No expenses in this month.')}</section>`;
 }
@@ -461,24 +474,25 @@ function historyDialog() {
 // The same period and filters as a list on the Transactions page
 function zList() { const p = zSpan(); F = { ...Z.f, range: !p.from ? { all: true } : { from: p.from, to: p.to === '9999' ? [allDays().to, now, p.from].sort().at(-1) : p.to } }; go('transactions'); }
 
-/* ---------- pages: each gives [header, body] ---------- */
+/* ---------- pages: each gives [header, body, the row of months under the header] ---------- */
+const titled = (name, chip = 'This month', on = isNow()) => `<div class="month plain"><h1>${name}</h1></div>${on ? '' : btn(chip, 'today', '', 'chip')}`;
 const views = {
   home() {
     const M = store.monthly(month), [mf, mt] = store.period('Monthly', month + '-01'), [wf, wt] = store.period('Weekly', now), all = store.range(mf, mt), spent = total(all), rows = newest(all);
     const fact = (k, v) => `<div><span>${k}</span><b>${fmt(v)}</b></div>`;
-    return [monthBar(), `<div class="homegrid"><section class="hero"><span class="mute">Left in ${date(mf, { month: 'long' })}${tip('left')}</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b>${M.amount ? '' : btn('Set amount', 'amount', `data-v="${esc(store.accounts[0].name)}"`, 'btn')}
+    return [titled('Home'), slider(`<div class="homegrid"><section class="hero"><span class="mute">Left in ${date(mf, { month: 'long' })}${tip('left')}</span><b class="${M.left < 0 ? 'over' : ''}">${rs(M.left)}</b>${M.amount ? '' : btn('Set amount', 'amount', `data-v="${esc(store.accounts[0].name)}"`, 'btn')}
 <div class="facts">${fact('Total amount', M.amount)}${isNow() ? fact('This week', store.spent(wf, wt)) : ''}${fact(isNow() ? 'This month' : 'Spent', spent)}${isNow() ? '' : fact('Transactions', all.length)}</div></section>
 <section><div class="head"><div><h2>Accounts${tip('accounts')}</h2><p class="mute">Each month has its own amount.</p></div>${btn(icon('plus') + 'Account', 'account', '', 'chip')}</div>
 <div class="tiles slide" data-n="2" data-keep="home-accounts">${M.list.map(a => `<div class="tile"><button type="button" class="open" data-go="account/${esc(encodeURIComponent(a.name))}">${named(a)}<b class="${a.left < 0 ? 'over' : ''}">${minus(a.left)}</b><small>left of ${fmt(a.amount)}</small></button>${btn(icon('edit'), 'amount', `data-v="${esc(a.name)}" aria-label="Edit the amount in ${esc(a.name)} for ${mName(month)}" title="Edit amount"`, 'pen')}</div>`).join('')}</div></section></div>
 <section><div class="head"><h2>Where it was spent${tip('groups')}</h2>${btn(icon('plus') + 'Group', 'group', '', 'chip')}</div>
 <div class="tiles slide" data-n="3" data-keep="home-groups">${store.groups.map(g => { const l = all.filter(r => r.group === g.name); return `<div class="tile" style="--c:${esc(g.color)}"><button type="button" class="open" data-go="group/${esc(encodeURIComponent(g.name))}"><span>${dot(g.color)}${esc(g.name)}</span><b>${fmt(total(l))}</b><small>${plural(l.length, 'transaction', 'transactions')}</small></button></div>`; }).join('')}</div></section>
-<section><h2>Recent expenses${tip('recent')}</h2>${rows.length ? byDay(rows.slice(0, 5)) + btn('View all', 'seeall', '', 'btn alt viewall') : empty(isNow() ? 'No expenses yet this month. Press + to add the first one.' : 'No expenses in this month.')}</section>`];
+<section><h2>Recent expenses${tip('recent')}</h2>${rows.length ? byDay(rows.slice(0, 5)) + btn('View all', 'seeall', '', 'btn alt viewall') : empty(isNow() ? 'No expenses yet this month. Press + to add the first one.' : 'No expenses in this month.')}</section>`), monthStrip()];
   },
   transactions() {
     const q = F.q.trim();
-    return [q && !F.range ? '<div class="month"><h1>All months</h1></div>' : `<div class="month plain"><h1>Transactions</h1></div>${isNow() || F.range ? '' : btn('This month', 'today', '', 'chip')}`, `${q || F.range ? '' : monthStrip()}${tickCard()}
-<div class="txgrid"><div class="txslide">${txSection()}</div>
-<div class="side">${upcomingList()}${repeatList()}</div></div>`];
+    return [q && !F.range ? '<div class="month"><h1>All months</h1></div>' : titled('Transactions', 'This month', isNow() || F.range), `${tickCard()}
+<div class="txgrid"><div class="txslide mslide">${txSection()}</div>
+<div class="side">${upcomingList()}${repeatList()}</div></div>`, q || F.range ? '' : monthStrip()];
   },
   // One group or one account.
   detail() {
@@ -500,14 +514,14 @@ const views = {
     const fig = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`, dash = '<span class="mute">–</span>', num = n => n ? minus(n) : dash;
     const name = cu ? 'these dates' : yr ? y : mName(month), left = M => `<td class="${M.left < 0 ? 'over' : ''}">${M.amount || M.spent ? minus(M.left) : dash}</td>`;
     const tot = k => Ms.reduce((t, M) => t + M[k], 0), inG = (m, g) => total(rows.filter(r => r.group === g && r.date.startsWith(m)));
-    return [cu ? '<div class="month plain"><h1>Summary</h1></div>' : monthBar(yr ? y : mName(month), yr ? 'year' : 'month'), `<div class="period">${`<div class="segtip">${seg('by', [['Month', 'By month'], ['Year', 'By year'], ['Range', 'Custom']], by)}${tip('summary')}</div>`}${cu ? btn(`${icon('cal')}<span>${rangeName(own)}</span>${icon('edit')}`, 'owndates', 'id="own-btn" aria-haspopup="dialog" title="Change the dates"', 'btn alt owndates') : ''}<div class="chips">${btn(icon('file') + 'Download PDF', 'pdf', '', 'chip')}${btn(icon('sheet') + 'Download Excel', 'xlsx', '', 'chip')}${tip('downloads')}</div></div>
-${versusLine()}<div class="two"><div>${accs.map(a => `<section class="report"><h2>${named(a)}</h2><div class="facts">${cu ? fig('Spent', fmt(a.spent)) + fig('Transactions', fmt(a.n)) : fig('Amount', fmt(a.amount)) + fig('Spent', fmt(a.spent)) + fig('Left', minus(a.left), a.left < 0 ? 'over' : 'ok')}</div></section>`).join('')}
+    return [titled('Summary', yr ? 'This year' : 'This month', cu || (yr ? y === now.slice(0, 4) : isNow())), `<div class="period">${`<div class="segtip">${seg('by', [['Month', 'By month'], ['Year', 'By year'], ['Range', 'Custom']], by)}${tip('summary')}</div>`}<div class="chips">${btn(icon('file') + 'Download PDF', 'pdf', '', 'chip')}${btn(icon('sheet') + 'Download Excel', 'xlsx', '', 'chip')}${tip('downloads')}</div></div>
+${slider(`${versusLine()}<div class="two"><div>${accs.map(a => `<section class="report"><h2>${named(a)}</h2><div class="facts">${cu ? fig('Spent', fmt(a.spent)) + fig('Transactions', fmt(a.n)) : fig('Amount', fmt(a.amount)) + fig('Spent', fmt(a.spent)) + fig('Left', minus(a.left), a.left < 0 ? 'over' : 'ok')}</div></section>`).join('')}
 <section><h2>Where it was spent</h2>${groups.map(g => `<button type="button" class="row" data-do="opengroup" data-v="${esc(g.name)}"><span class="main"><span>${dot(g.color)}${esc(g.name)}</span><small>${plural(g.n, 'transaction', 'transactions')}</small></span><span class="amt">${fmt(g.spent)}<small>${spent ? Math.round(g.spent / spent * 100) : 0}%</small></span></button>`).join('')}<p class="ends"><span>Total spent in ${name}</span><strong>${rs(spent)}</strong></p></section></div>
 <section><h2>By category</h2>${rows.length ? byCategory(rows, yr ? 'none' : 'showcat') : empty('Nothing spent in ' + name + '.')}</section></div>
 ${yr ? `<section><h2>Month by month${tip('table')}</h2><p class="mute">Press a month to see its report and all its transactions.</p><div class="scroll"><table><thead><tr><th>Month</th><th>Amount</th><th>Spent</th><th>Left</th>${groups.map(g => `<th>${dot(g.color)}${esc(g.name)}</th>`).join('')}</tr></thead>
 <tbody>${months.map((m, i) => { const M = Ms[i]; return `<tr><th scope="row"><button type="button" data-do="openmonth" data-v="${m}">${date(m + '-01', { month: 'long' })}</button></th><td>${num(M.amount)}</td><td>${num(M.spent)}</td>${left(M)}${groups.map(g => `<td>${num(inG(m, g.name))}</td>`).join('')}</tr>`; }).join('')}</tbody>
 <tfoot><tr><th>Total</th><td>${num(tot('amount'))}</td><td>${num(spent)}</td>${left({ amount: tot('amount'), spent, left: tot('left') })}${groups.map(g => `<td>${num(g.spent)}</td>`).join('')}</tr></tfoot></table></div></section>` : ''}
-${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${rows.length ? listed(rows) : empty(cu ? 'No expenses on these dates.' : 'No expenses in this month.')}</section>`}`];
+${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mute">${plural(rows.length, 'transaction', 'transactions')}</span></div>${rows.length ? listed(rows) : empty(cu ? 'No expenses on these dates.' : 'No expenses in this month.')}</section>`}`)}`, cu ? `<div class="ownrow">${btn(`${icon('cal')}<span>${rangeName(own)}</span>${icon('edit')}`, 'owndates', 'id="own-btn" aria-haspopup="dialog" title="Change the dates"', 'btn alt owndates')}</div>` : yr ? yearStrip() : monthStrip()];
   },
   settings() {
     if (part === 'summary') return allSummary();
@@ -529,12 +543,12 @@ ${yr ? '' : `<section><div class="head"><h2>All transactions</h2><span class="mu
   },
 };
 function render() {
-  const a = document.activeElement, id = a?.closest('#app') && a.id, pos = id && a.matches('input[type=text]') ? [a.selectionStart, a.selectionEnd] : null, [head, body] = views[page]();
+  const a = document.activeElement, id = a?.closest('#app') && a.id, pos = id && a.matches('input[type=text]') ? [a.selectionStart, a.selectionEnd] : null, [head, body, under = ''] = views[page]();
   const row = strip && $('.mstrip'); if (row) { const i = getComputedStyle(row.querySelector('.mbar')); strip.x = row.scrollLeft; strip.l = parseFloat(i.left); strip.w = parseFloat(i.width); }
   const kept = new Map([...document.querySelectorAll('#app [data-keep]')].map(s => [s.dataset.keep, s.scrollLeft]));
   const was = motion.before({ page, key: detail ? detail.k + '/' + encodeURIComponent(detail.v) : part && 'settings/' + part, month, span: page === 'detail' ? detail.span : by === 'Range' && page === 'summary' ? own.from + own.to : part === 'summary' ? zKey() : by });
   $('#app').innerHTML = `<nav aria-label="Pages"><div class="name">Expense Diary</div>${Object.entries(PAGES).map(([k, n]) => `<button type="button" data-go="${k}" ${k === page ? 'aria-current="page"' : ''}><i class="ni">${icon(k)}</i>${n}</button>`).join('')}<button type="button" class="quick" data-do="add">${icon('plus')}Add expense</button></nav>
-<main><header>${head}<button type="button" id="status" data-do="status"></button></header>
+<main><header>${head}<button type="button" id="status" data-do="status"></button></header>${under}
 ${page === 'home' && !store.data.Entries.length && !store.setting('welcomed') ? `<div class="note"><span><b>Welcome to Expense Diary.</b> It starts with a few common groups, categories and one account. Make them your own in Settings: rename, remove or add any of them.</span><span class="chips">${btn('Open Settings', 'welcome', 'data-v="go"', 'btn')}${btn('Got it', 'welcome', '', 'chip')}</span></div>` : ''}${!signedIn() && CONFIG.clientId && page === 'home' ? `<div class="note"><span>Sign in with Google to keep your record safe in your own Google Sheet, and to use it on your phone and PC.</span>${btn('Sign in with Google', 'signin', '', 'btn')}</div>` : ''}${statusErr ? `<div class="note" role="alert"><span>${esc(statusErr)}</span>${status === 'missing' ? btn('Create a new sheet', 'recreate', '', 'btn') : ''}</div>` : ''}${body}</main>
 <button type="button" class="fab" data-do="add" aria-label="Add expense">${icon('plus')}</button>`;
   paintStatus(); theme(); notices(); placeStrip();
