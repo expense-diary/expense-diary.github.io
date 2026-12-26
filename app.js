@@ -66,7 +66,7 @@ async function finishSignIn() {
 function signOut() {
   if (store.pending && !confirm(`${plural(store.pending, 'change is', 'changes are')} not in Google Sheets yet. They stay on this device until you sign in to this account again. Sign out?`)) return;
   LS.removeItem('daily:token'); LS.removeItem('daily:active');
-  store = new Store(); status = statusErr = '';
+  store = new Store(); status = statusErr = ''; F = blankF(); Z.f = blankF();
   render();
 }
 
@@ -803,7 +803,7 @@ document.addEventListener('focusout', e => { if (e.target.name === 'title' && e.
 const swatches = v => `<fieldset><legend>Colour</legend><div class="swatches">${[...new Set(['#1c9a38', '#3d5bd6', '#c23a33', ...COLORS, v])].map((x, i) => `<label style="--c:${esc(x)}"><input type="radio" name="color" value="${esc(x)}" aria-label="Colour ${i + 1}" ${x === v ? 'checked' : ''}><i></i></label>`).join('')}</div></fieldset>`;
 // Keeps filters and the open page pointing at something that was renamed.
 function renamed(k, was, name) {
-  if (!was) return; F[k + 's'] = F[k + 's'].map(x => x === was ? name : x);
+  if (!was) return; for (const f of [F, Z.f]) f[k + 's'] = f[k + 's'].map(x => x === was ? name : x);
   if (page === 'detail' && detail.k === k && detail.v === was) { history.replaceState(history.state, '', `#${k}/${encodeURIComponent(name)}`); detail.v = name; }
 }
 function accountDialog(a) {
@@ -833,7 +833,7 @@ function categoryDialog(c) {
   open(`<h2>${c ? 'Edit' : 'New'} category</h2>${nameField(v)}${swatches(v.color)}${iconPicker(v)}${acts('Save', c ? del('rmcategory', c.id) : '')}`, f => {
     const name = cleanName(f.get('name')); if (!name) return 'Enter a name.';
     if (store.data.Categories.some(x => x.id !== c?.id && same(x.name, name))) return 'There is already a category with this name.';
-    if (c) F.cats = F.cats.map(x => x === c.name ? name : x);
+    if (c) for (const f of [F, Z.f]) f.cats = f.cats.map(x => x === c.name ? name : x);
     change(store.renameOps('Categories', { name, icon: f.get('icon') || 'tag', color: f.get('color'), id: c?.id || uid() }, c?.name));
     return closeDlg(name);
   });
@@ -851,7 +851,7 @@ function saveCopy(name) {
 }
 async function restoreDialog(file) {
   const b = readBackup(await file.text());
-  if (!b) return toast('That is not a Expense Diary backup file.');
+  if (!b) return toast('That is not an Expense Diary backup file.');
   const l = newest(b.data.Entries), d = x => date(x.date, { day: 'numeric', month: 'short', year: 'numeric' });
   open(`<h2>Restore this backup?</h2><p>${plural(l.length, 'transaction', 'transactions')}${l.length ? `, from ${d(l.at(-1))} to ${d(l[0])}` : ''}.${b.bad ? ` ${plural(b.bad, 'damaged row', 'damaged rows')} will be skipped.` : ''}</p>
 <div class="choice"><label><input type="radio" name="how" value="keep" checked><span>Bring back what is in the file<small>Transactions added since the backup stay.</small></span></label><label><input type="radio" name="how" value="all"><span>Replace everything<small>Transactions that are not in the file are deleted. A copy of what you have now is downloaded first.</small></span></label></div>${acts('Restore')}`, f => {
@@ -899,7 +899,7 @@ function removeNamed(table, id, word) {
   const x = find(table, id), n = x && store.uses(table, x.name); if (!x) return;
   if (n) { $('#dlg .err').textContent = `${plural(n, 'transaction uses', 'transactions use')} this ${word}, so it cannot be deleted. You can rename it.`; return; }
   if (store.data[table].length < 2) { $('#dlg .err').textContent = `Keep at least one ${word}.`; return; }
-  F[word + 's'] = F[word + 's'].filter(y => y !== x.name);
+  for (const f of [F, Z.f]) f[word + 's'] = f[word + 's'].filter(y => y !== x.name);
   remove(table, id, `${x.name} deleted`, table === 'Accounts' ? store.data.Amounts.filter(r => r.account === x.name).map(r => ['Amounts', r]) : []); if (page === 'detail') go('home');
 }
 
